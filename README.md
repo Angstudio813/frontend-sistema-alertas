@@ -37,7 +37,7 @@ Abrir `http://localhost:4200/`. La aplicación recarga automáticamente al modif
 | `/voluntariado` | Voluntariado y donaciones |
 | `/soporte` | Mesa de ayuda y tickets |
 | `/admin/tickets` | Bandeja ITSM para ADMIN |
-| `/admin/metrics` | Métricas del sistema para ADMIN |
+| `/admin/metrics` | Monitoreo del servidor y APIs (separado de la gestión de tickets) para ADMIN |
 | `/admin/recursos` | Stock, albergues, vías, zonas y voluntarios para ADMIN |
 | `/voluntario` | Panel de voluntario (próximamente) |
 | `/perfil` | Perfil del usuario |
@@ -79,6 +79,7 @@ En desarrollo, los dominios implementados apuntan a `http://localhost:3000`; cli
 | GET | `/tickets` | Bandeja ADMIN |
 | PATCH | `/tickets/:id` | Actualizar ticket |
 | GET | `/tickets/metrics` | KPIs de soporte |
+| GET | `/metrics/summary` | Monitoreo de servidor/APIs + tickets + operación (ADMIN) |
 | GET | `/weather/*`, `/earthquakes/*` | Monitoreo |
 
 Las rutas protegidas reciben `Authorization: Bearer <accessToken>` automáticamente.

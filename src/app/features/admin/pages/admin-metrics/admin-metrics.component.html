@@ -14,7 +14,7 @@
     <div class="head">
       <div>
         <h1>Panel analítico</h1>
-        <p>Estado técnico, operación y soporte en tiempo real.</p>
+        <p>Monitoreo del servidor y, por separado, la gestión de tickets.</p>
       </div>
       @if (lastUpdated()) {
         <span class="updated">Actualizado {{ lastUpdated() }}</span>
@@ -31,91 +31,253 @@
 
     @if (metrics(); as m) {
       <section class="status-row">
-        <span class="status-chip" [class.status-chip--down]="m.services.api !== 'up'">
-          <span class="dot"></span> API {{ m.services.api }}
-        </span>
-        <span class="status-chip" [class.status-chip--down]="m.services.database !== 'up'">
-          <span class="dot"></span> Base de datos {{ m.services.database }}
-        </span>
-        <span class="status-chip">Versión {{ m.version }}</span>
+        @for (service of m.monitoring.services; track service.key) {
+          <span
+            class="status-chip"
+            [class.status-chip--down]="serviceDown(service.status)"
+            [class.status-chip--warning]="serviceWarning(service.status)"
+            [title]="(service.detail ?? '') + ' · ' + serviceLatency(service.latencyMs)"
+          >
+            <span class="dot"></span>{{ service.name }} {{ serviceLabel(service.status) }}
+          </span>
+        }
+        <span class="status-chip">v{{ m.version }}</span>
         <span class="status-chip">Uptime {{ formatUptime(m.uptimeSeconds) }}</span>
       </section>
 
-      <section class="section">
-        <h2>Rendimiento HTTP</h2>
+      <section class="group">
+        <div class="group-head">
+          <h2>Monitoreo del servidor</h2>
+          <span class="group-tag group-tag--infra">Infraestructura</span>
+        </div>
+        <p class="group-sub">
+          {{ m.platform.hostname }} · {{ m.platform.os }} · Node {{ m.platform.nodeVersion }}
+        </p>
+
         <div class="cards">
           <article class="card">
-            <span class="card-label">Peticiones totales</span>
-            <strong class="card-value">{{ m.http.totalRequests }}</strong>
-            <small>desde el último arranque</small>
+            <span class="card-label">CPU</span>
+            <strong
+              class="card-value"
+              [class.danger]="isDanger(m.monitoring.server.cpuUsagePercent)"
+              [class.warning]="isWarning(m.monitoring.server.cpuUsagePercent)"
+            >
+              {{ formatPercent(m.monitoring.server.cpuUsagePercent) }}
+            </strong>
+            <div class="bar">
+              <span [style.width.%]="clamp(m.monitoring.server.cpuUsagePercent)"></span>
+            </div>
+            <small>{{ m.monitoring.server.cpuCores }} núcleos</small>
+          </article>
+
+          <article class="card">
+            <span class="card-label">Memoria RAM</span>
+            <strong
+              class="card-value"
+              [class.danger]="isDanger(m.monitoring.server.memoryUsedPercent)"
+              [class.warning]="isWarning(m.monitoring.server.memoryUsedPercent)"
+            >
+              {{ formatPercent(m.monitoring.server.memoryUsedPercent) }}
+            </strong>
+            <div class="bar">
+              <span [style.width.%]="clamp(m.monitoring.server.memoryUsedPercent)"></span>
+            </div>
+            <small>
+              {{ formatMb(m.monitoring.server.memoryUsedMb) }} de
+              {{ formatMb(m.monitoring.server.memoryTotalMb) }}
+            </small>
+          </article>
+
+          <article class="card">
+            <span class="card-label">Disco</span>
+            <strong
+              class="card-value"
+              [class.danger]="isDanger(m.monitoring.server.diskUsedPercent)"
+              [class.warning]="isWarning(m.monitoring.server.diskUsedPercent)"
+            >
+              {{ formatPercent(m.monitoring.server.diskUsedPercent) }}
+            </strong>
+            <div class="bar">
+              <span [style.width.%]="clamp(m.monitoring.server.diskUsedPercent)"></span>
+            </div>
+            <small>
+              {{ formatGb(m.monitoring.server.diskUsedGb) }} de
+              {{ formatGb(m.monitoring.server.diskTotalGb) }}
+            </small>
+          </article>
+
+          <article class="card">
+            <span class="card-label">Carga (1m / 5m / 15m)</span>
+            <strong class="card-value">
+              {{ m.monitoring.server.load1 }} / {{ m.monitoring.server.load5 }} /
+              {{ m.monitoring.server.load15 }}
+            </strong>
+            <small>load average</small>
+          </article>
+        </div>
+
+        <h3>Red y proceso</h3>
+        <div class="cards">
+          <article class="card">
+            <span class="card-label">Red entrante</span>
+            <strong class="card-value">{{ formatRate(m.monitoring.server.networkRxBytesPerSec) }}</strong>
+            <small>RX actual</small>
           </article>
           <article class="card">
-            <span class="card-label">Latencia p95</span>
-            <strong class="card-value">{{ m.http.p95LatencyMs }} ms</strong>
-            <small>percentil 95</small>
+            <span class="card-label">Red saliente</span>
+            <strong class="card-value">{{ formatRate(m.monitoring.server.networkTxBytesPerSec) }}</strong>
+            <small>TX actual</small>
+          </article>
+          <article class="card">
+            <span class="card-label">Event loop lag</span>
+            <strong class="card-value" [class.warning]="m.monitoring.server.eventLoopLagMs > 50">
+              {{ m.monitoring.server.eventLoopLagMs }} ms
+            </strong>
+            <small>retraso del runtime</small>
+          </article>
+          <article class="card">
+            <span class="card-label">Memoria del proceso</span>
+            <strong class="card-value">{{ m.monitoring.process.rssMb }} MB</strong>
+            <small>
+              RSS · heap {{ m.monitoring.process.heapUsedMb }} /
+              {{ m.monitoring.process.heapTotalMb }} MB
+            </small>
+          </article>
+          <article class="card">
+            <span class="card-label">Swap</span>
+            <strong
+              class="card-value"
+              [class.danger]="isDanger(m.monitoring.server.swapUsedPercent)"
+              [class.warning]="isWarning(m.monitoring.server.swapUsedPercent)"
+            >
+              {{ formatPercent(m.monitoring.server.swapUsedPercent) }}
+            </strong>
+            <small>
+              {{ formatMb(m.monitoring.server.swapUsedMb) }} de
+              {{ formatMb(m.monitoring.server.swapTotalMb) }}
+            </small>
+          </article>
+          <article class="card">
+            <span class="card-label">Descriptores / hilos</span>
+            <strong class="card-value">
+              {{ m.monitoring.server.openFileDescriptors ?? '—' }} /
+              {{ m.monitoring.server.threads ?? '—' }}
+            </strong>
+            <small>archivos abiertos / hilos</small>
+          </article>
+        </div>
+
+        <h3>Rendimiento HTTP</h3>
+        <div class="cards">
+          <article class="card">
+            <span class="card-label">Peticiones</span>
+            <strong class="card-value">{{ m.monitoring.http.totalRequests }}</strong>
+            <small>{{ m.monitoring.http.requestsPerSecond }} req/s</small>
+          </article>
+          <article class="card">
+            <span class="card-label">Latencia p50 / p95 / p99</span>
+            <strong class="card-value">
+              {{ m.monitoring.http.p50LatencyMs }} / {{ m.monitoring.http.p95LatencyMs }} /
+              {{ m.monitoring.http.p99LatencyMs }} ms
+            </strong>
+            <small>percentiles</small>
           </article>
           <article class="card">
             <span class="card-label">Errores 5xx</span>
-            <strong class="card-value" [class.danger]="m.http.errors5xx > 0">{{ m.http.errors5xx }}</strong>
-            <small>{{ m.http.errorRatePercent }}% del total</small>
+            <strong class="card-value" [class.danger]="m.monitoring.http.errors5xx > 0">
+              {{ m.monitoring.http.errors5xx }}
+            </strong>
+            <small>{{ m.monitoring.http.errorRatePercent }}% del total</small>
+          </article>
+          <article class="card">
+            <span class="card-label">Errores 4xx</span>
+            <strong class="card-value" [class.warning]="m.monitoring.http.errors4xx > 0">
+              {{ m.monitoring.http.errors4xx }}
+            </strong>
+            <small>peticiones inválidas</small>
           </article>
           <article class="card">
             <span class="card-label">Rate limit 429</span>
-            <strong class="card-value" [class.warning]="m.http.rateLimited > 0">{{ m.http.rateLimited }}</strong>
+            <strong class="card-value" [class.warning]="m.monitoring.http.rateLimited > 0">
+              {{ m.monitoring.http.rateLimited }}
+            </strong>
             <small>peticiones protegidas</small>
           </article>
         </div>
       </section>
 
-      <section class="section">
-        <h2>Recursos del servidor</h2>
+      <section class="group">
+        <div class="group-head">
+          <h2>Gestión de tickets</h2>
+          <span class="group-tag group-tag--itsm">ITSM · no es monitoreo</span>
+        </div>
+        <p class="group-sub">Indicadores de la mesa de ayuda (SLA, carga y resolución).</p>
+
         <div class="cards">
           <article class="card">
-            <span class="card-label">Memoria RSS</span>
-            <strong class="card-value">{{ m.memory.rssMb }} MB</strong>
-            <small>residente</small>
+            <span class="card-label">Tickets abiertos</span>
+            <strong class="card-value">{{ m.tickets.open }}</strong>
+            <small>nuevos, asignados o en proceso</small>
           </article>
           <article class="card">
-            <span class="card-label">Heap usado</span>
-            <strong class="card-value">{{ m.memory.heapUsedMb }} MB</strong>
-            <small>de {{ m.memory.heapTotalMb }} MB</small>
+            <span class="card-label">Tickets resueltos</span>
+            <strong class="card-value">{{ m.tickets.resolved }}</strong>
+            <small>resueltos o cerrados</small>
           </article>
           <article class="card">
-            <span class="card-label">SLA de soporte</span>
-            <strong class="card-value">{{ m.business.slaCompliancePercent }}%</strong>
-            <div class="bar"><span [style.width.%]="m.business.slaCompliancePercent"></span></div>
+            <span class="card-label">Tickets totales</span>
+            <strong class="card-value">{{ m.tickets.total }}</strong>
+            <small>histórico</small>
+          </article>
+          <article class="card">
+            <span class="card-label">SLA con vencido</span>
+            <strong class="card-value" [class.danger]="m.tickets.overdue > 0">
+              {{ m.tickets.overdue }}
+            </strong>
+            <small>tickets abiertos fuera de SLA</small>
+          </article>
+          <article class="card">
+            <span class="card-label">Cumplimiento SLA</span>
+            <strong class="card-value">{{ m.tickets.slaCompliancePercent }}%</strong>
+            <div class="bar"><span [style.width.%]="clamp(m.tickets.slaCompliancePercent)"></span></div>
           </article>
           <article class="card">
             <span class="card-label">Resolución promedio</span>
-            <strong class="card-value">{{ m.business.averageResolutionHours }} h</strong>
+            <strong class="card-value">{{ m.tickets.averageResolutionHours }} h</strong>
             <small>tickets resueltos</small>
           </article>
         </div>
+
+        <a class="link-btn" routerLink="/admin/tickets">
+          <span class="material-symbols-outlined">support_agent</span>
+          Ir a la bandeja de tickets
+        </a>
       </section>
 
-      <section class="section">
-        <h2>Operación</h2>
+      <section class="group">
+        <div class="group-head">
+          <h2>Operación del sistema</h2>
+          <span class="group-tag group-tag--ops">Negocio</span>
+        </div>
+
         <div class="cards">
-          <article class="card"><span class="card-label">Tickets abiertos</span><strong class="card-value">{{ m.business.ticketsOpen }}</strong></article>
-          <article class="card"><span class="card-label">Tickets resueltos</span><strong class="card-value">{{ m.business.ticketsResolved }}</strong></article>
-          <article class="card"><span class="card-label">Tickets totales</span><strong class="card-value">{{ m.business.ticketsTotal }}</strong></article>
-          <article class="card"><span class="card-label">Incidentes activos</span><strong class="card-value">{{ m.business.activeIncidents }}</strong></article>
-          <article class="card"><span class="card-label">Voluntarios pendientes</span><strong class="card-value warning">{{ m.business.pendingVolunteers }}</strong></article>
-          <article class="card"><span class="card-label">Voluntarios totales</span><strong class="card-value">{{ m.business.volunteersTotal }}</strong></article>
-          <article class="card"><span class="card-label">Ítems de inventario</span><strong class="card-value">{{ m.business.inventoryItems }}</strong></article>
-          <article class="card"><span class="card-label">Albergues</span><strong class="card-value">{{ m.business.shelters }}</strong></article>
-          <article class="card"><span class="card-label">Zonas inundables</span><strong class="card-value">{{ m.business.floodZones }}</strong></article>
-          <article class="card"><span class="card-label">Vías bloqueadas</span><strong class="card-value">{{ m.business.blockedRoads }}</strong></article>
+          <article class="card"><span class="card-label">Incidentes activos</span><strong class="card-value">{{ m.operations.activeIncidents }}</strong></article>
+          <article class="card"><span class="card-label">Voluntarios pendientes</span><strong class="card-value warning">{{ m.operations.pendingVolunteers }}</strong></article>
+          <article class="card"><span class="card-label">Voluntarios totales</span><strong class="card-value">{{ m.operations.volunteersTotal }}</strong></article>
+          <article class="card"><span class="card-label">Ítems de inventario</span><strong class="card-value">{{ m.operations.inventoryItems }}</strong></article>
+          <article class="card"><span class="card-label">Albergues</span><strong class="card-value">{{ m.operations.shelters }}</strong></article>
+          <article class="card"><span class="card-label">Zonas inundables</span><strong class="card-value">{{ m.operations.floodZones }}</strong></article>
+          <article class="card"><span class="card-label">Vías bloqueadas</span><strong class="card-value">{{ m.operations.blockedRoads }}</strong></article>
         </div>
       </section>
 
       <section class="help-card">
         <h2>¿Cómo leer este panel?</h2>
         <ul>
-          <li><strong>Errores 5xx:</strong> si suben, revisa logs del backend.</li>
-          <li><strong>p95:</strong> si supera 1.5 s, revisa base de datos y capacidad.</li>
-          <li><strong>429:</strong> indica que el rate limit está protegiendo el servicio.</li>
-          <li><strong>SLA:</strong> debe mantenerse sobre 90%.</li>
+          <li><strong>Monitoreo:</strong> CPU, RAM, disco, red y latencia describen la salud del servidor y de las APIs.</li>
+          <li><strong>APIs caídas:</strong> el chip en rojo indica que el servicio no responde; revisa su detalle y logs.</li>
+          <li><strong>Errores 5xx:</strong> si suben, revisa logs del backend. <strong>p95:</strong> sobre 1.5 s, revisa base de datos.</li>
+          <li><strong>Gestión de tickets:</strong> SLA y tiempos de resolución son indicadores de soporte, no de infraestructura.</li>
           <li><strong>Voluntarios pendientes:</strong> requiere revisión del administrador.</li>
         </ul>
       </section>
