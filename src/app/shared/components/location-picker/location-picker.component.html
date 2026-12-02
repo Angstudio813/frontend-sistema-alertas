@@ -1,0 +1,126 @@
+<div class="location-picker">
+  <div class="picker-search">
+    <span class="material-symbols-outlined search-icon">search</span>
+    <input
+      type="search"
+      [value]="searchQuery()"
+      placeholder="Buscar dirección, lugar o referencia"
+      aria-label="Buscar una dirección en el mapa"
+      (input)="onSearchInput($event)"
+      (keydown.enter)="onSearchSubmit($event)"
+      (keydown.escape)="closeSearch()"
+    />
+    @if (searching()) {
+      <span class="search-spinner" aria-hidden="true"></span>
+    }
+    <button
+      type="button"
+      class="locate-btn"
+      title="Usar mi ubicación actual"
+      [disabled]="locating()"
+      (click)="locate()"
+    >
+      <span class="material-symbols-outlined" [class.spin]="locating()">my_location</span>
+      <span class="locate-label">Mi ubicación</span>
+    </button>
+  </div>
+
+  @if (searchResults().length > 0) {
+    <ul class="search-results">
+      @for (result of searchResults(); track result.label + result.lat + result.lng) {
+        <li>
+          <button type="button" (click)="selectResult(result)">
+            <span class="material-symbols-outlined">location_on</span>
+            <span class="result-label">{{ result.label }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (searchError()) {
+    <p class="picker-message" role="alert">{{ searchError() }}</p>
+  }
+
+  <div class="picker-map">
+    <div #canvas class="canvas" [style.height]="height()"></div>
+    @if (!mapReady() && !mapError()) {
+      <div class="map-overlay">Cargando mapa...</div>
+    }
+    @if (mapError()) {
+      <div class="map-overlay error">
+        <span class="material-symbols-outlined">error_outline</span>
+        No se pudo cargar el mapa. Verifica tu conexión.
+      </div>
+    }
+  </div>
+
+  <div class="picker-footer">
+    <p class="hint">
+      @switch (mode()) {
+        @case ('point') {
+          Haz clic en el mapa, busca una dirección o usa tu ubicación para colocar el pin.
+        }
+        @case ('circle') {
+          Haz clic para ubicar el centro y ajusta el radio con el control o arrastrando el borde.
+        }
+        @case ('polygon') {
+          Haz clic en el mapa para agregar los vértices de la forma libre (mínimo 3 puntos).
+        }
+      }
+    </p>
+    <div class="coords">
+      <span><strong>Lat:</strong> {{ latText() }}</span>
+      <span><strong>Lng:</strong> {{ lngText() }}</span>
+    </div>
+  </div>
+
+  @if (mode() === 'circle') {
+    <div class="radius-row">
+      <label for="picker-radius">Radio</label>
+      <input
+        id="picker-radius"
+        type="range"
+        min="25"
+        max="20000"
+        step="25"
+        [value]="currentRadius()"
+        (input)="onRadiusInput($event)"
+      />
+      <div class="radius-number">
+        <input
+          type="number"
+          min="25"
+          max="20000"
+          step="25"
+          [value]="currentRadius()"
+          aria-label="Radio en metros"
+          (change)="onRadiusInput($event)"
+        />
+        <span>m</span>
+      </div>
+    </div>
+  }
+
+  @if (mode() === 'polygon') {
+    <div class="polygon-tools">
+      <span class="points-count">{{ pointCount() }} punto(s)</span>
+      <button
+        type="button"
+        class="tool-btn"
+        [disabled]="pointCount() === 0"
+        (click)="undoPolygonPoint()"
+      >
+        Deshacer punto
+      </button>
+      <button
+        type="button"
+        class="tool-btn danger"
+        [disabled]="pointCount() === 0"
+        (click)="clearPolygon()"
+      >
+        Limpiar forma
+      </button>
+    </div>
+  }
+</div>

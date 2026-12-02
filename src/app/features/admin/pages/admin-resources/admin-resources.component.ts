@@ -2,9 +2,11 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
-import { TopbarComponent } from '@shared/index';
+import { LocationPickerComponent, MapPoint, TopbarComponent } from '@shared/index';
 import {
   FloodZone,
+  FloodZonePoint,
+  FloodZoneShape,
   Incident,
   InventoryItem,
   ItemCategory,
@@ -20,7 +22,7 @@ type AdminTab = 'inventory' | 'shelters' | 'roads' | 'zones' | 'volunteers' | 'i
 
 @Component({
   selector: 'app-admin-resources',
-  imports: [ReactiveFormsModule, TopbarComponent],
+  imports: [ReactiveFormsModule, TopbarComponent, LocationPickerComponent],
   templateUrl: './admin-resources.component.html',
   styleUrl: './admin-resources.component.css'
 })
@@ -50,7 +52,10 @@ export class AdminResourcesComponent {
   protected readonly severities: Severity[] = ['RED', 'YELLOW', 'GREEN'];
 
   protected readonly inventoryForm = new FormGroup({
-    name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(2)] }),
+    name: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(2)]
+    }),
     category: new FormControl<ItemCategory>('FOOD', { nonNullable: true }),
     quantity: new FormControl(0, { nonNullable: true, validators: [Validators.min(0)] }),
     unit: new FormControl('unidades', { nonNullable: true, validators: [Validators.required] }),
@@ -96,7 +101,9 @@ export class AdminResourcesComponent {
       nonNullable: true,
       validators: [Validators.min(-180), Validators.max(180)]
     }),
-    radius: new FormControl(1000, { nonNullable: true, validators: [Validators.min(1)] }),
+    radius: new FormControl(1000, { nonNullable: true, validators: [Validators.min(0)] }),
+    shape: new FormControl<FloodZoneShape>('CIRCLE', { nonNullable: true }),
+    polygon: new FormControl<FloodZonePoint[]>([], { nonNullable: true }),
     severity: new FormControl<Severity>('YELLOW', { nonNullable: true })
   });
 
@@ -177,7 +184,9 @@ export class AdminResourcesComponent {
     };
     const id = this.editingInventoryId();
     this.runSave(
-      id ? this.adminService.updateInventory(id, payload) : this.adminService.createInventory(payload),
+      id
+        ? this.adminService.updateInventory(id, payload)
+        : this.adminService.createInventory(payload),
       'Inventario actualizado'
     );
   }
@@ -219,9 +228,7 @@ export class AdminResourcesComponent {
     const value = this.shelterForm.getRawValue();
     const id = this.editingShelterId();
     this.runSave(
-      id
-        ? this.adminService.updateShelter(id, value)
-        : this.adminService.createShelter(value),
+      id ? this.adminService.updateShelter(id, value) : this.adminService.createShelter(value),
       'Albergue guardado'
     );
   }
@@ -273,11 +280,19 @@ export class AdminResourcesComponent {
 
   protected editZone(item: FloodZone): void {
     this.editingZoneId.set(item.id);
+    const polygon = Array.isArray(item.polygon)
+      ? item.polygon
+          .filter((point) => this.isValidPoint(point))
+          .map((point) => ({ lat: point.lat, lng: point.lng }))
+      : [];
+
     this.zoneForm.patchValue({
       name: item.name,
       lat: item.lat,
       lng: item.lng,
       radius: item.radius,
+      shape: item.shape ?? 'CIRCLE',
+      polygon,
       severity: item.severity
     });
   }
@@ -289,6 +304,8 @@ export class AdminResourcesComponent {
       lat: -5.21,
       lng: -80.64,
       radius: 1000,
+      shape: 'CIRCLE',
+      polygon: [],
       severity: 'YELLOW'
     });
   }
@@ -298,11 +315,91 @@ export class AdminResourcesComponent {
       this.zoneForm.markAllAsTouched();
       return;
     }
+
     const value = this.zoneForm.getRawValue();
+    if (value.shape === 'POLYGON' && value.polygon.length < 3) {
+      this.error.set('Agrega al menos 3 puntos para dibujar la forma libre de la zona.');
+      return;
+    }
+    this.error.set(null);
+
+    const payload = {
+      name: value.name,
+      lat: value.lat,
+      lng: value.lng,
+      radius: value.shape === 'POLYGON' ? 0 : value.radius,
+      shape: value.shape,
+      polygon: value.shape === 'POLYGON' ? value.polygon : null,
+      severity: value.severity
+    };
     const id = this.editingZoneId();
     this.runSave(
-      id ? this.adminService.updateFloodZone(id, value) : this.adminService.createFloodZone(value),
+      id
+        ? this.adminService.updateFloodZone(id, payload)
+        : this.adminService.createFloodZone(payload),
       'Zona inundable guardada'
+    );
+  }
+
+  protected setZoneShape(shape: FloodZoneShape): void {
+    if (this.zoneForm.controls.shape.value === shape) {
+      return;
+    }
+
+    if (shape === 'POLYGON') {
+      const center = {
+        lat: this.zoneForm.controls.lat.value,
+        lng: this.zoneForm.controls.lng.value
+      };
+      const radius = Math.max(25, this.zoneForm.controls.radius.value || 1000);
+      this.zoneForm.controls.shape.setValue('POLYGON');
+      this.zoneForm.controls.radius.setValue(0);
+      this.zoneForm.controls.polygon.setValue(this.pointsAround(center, radius));
+      return;
+    }
+
+    const polygon = this.zoneForm.controls.polygon.value;
+    this.zoneForm.controls.shape.setValue('CIRCLE');
+    this.zoneForm.controls.polygon.setValue([]);
+
+    if (polygon.length >= 3) {
+      const center = this.centroid(polygon);
+      const radius = Math.max(
+        25,
+        Math.round(Math.max(...polygon.map((point) => this.distanceMeters(center, point))))
+      );
+      this.zoneForm.patchValue({ lat: center.lat, lng: center.lng, radius });
+      return;
+    }
+
+    if (this.zoneForm.controls.radius.value <= 0) {
+      this.zoneForm.controls.radius.setValue(1000);
+    }
+  }
+
+  protected onShelterPositionChange(point: MapPoint): void {
+    this.shelterForm.patchValue({ lat: point.lat, lng: point.lng });
+  }
+
+  protected onShelterPlaceSelected(place: string): void {
+    this.shelterForm.controls.address.setValue(place);
+  }
+
+  protected onRoadPositionChange(point: MapPoint): void {
+    this.roadForm.patchValue({ latitude: point.lat, longitude: point.lng });
+  }
+
+  protected onZonePositionChange(point: MapPoint): void {
+    this.zoneForm.patchValue({ lat: point.lat, lng: point.lng });
+  }
+
+  protected onZoneRadiusChange(radius: number): void {
+    this.zoneForm.controls.radius.setValue(radius);
+  }
+
+  protected onZonePolygonChange(polygon: MapPoint[]): void {
+    this.zoneForm.controls.polygon.setValue(
+      polygon.map((point) => ({ lat: point.lat, lng: point.lng }))
     );
   }
 
@@ -317,28 +414,21 @@ export class AdminResourcesComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.showSuccess(
-            status === 'APPROVED' ? 'Voluntario aprobado' : 'Voluntario rechazado'
-          );
+          this.showSuccess(status === 'APPROVED' ? 'Voluntario aprobado' : 'Voluntario rechazado');
           this.loadAll();
         },
         error: () => this.error.set('No se pudo actualizar el voluntario.')
       });
   }
 
-  protected changeIncidentStatus(
-    incident: Incident,
-    status: 'ACTIVE' | 'RESOLVED'
-  ): void {
+  protected changeIncidentStatus(incident: Incident, status: 'ACTIVE' | 'RESOLVED'): void {
     this.adminService
       .updateIncidentStatus(incident.id, status)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.showSuccess(
-            status === 'RESOLVED'
-              ? 'Incidencia marcada como resuelta'
-              : 'Incidencia reactivada'
+            status === 'RESOLVED' ? 'Incidencia marcada como resuelta' : 'Incidencia reactivada'
           );
           this.loadAll();
         },
@@ -348,10 +438,7 @@ export class AdminResourcesComponent {
 
   protected deleteIncident(incident: Incident): void {
     if (!confirm('¿Eliminar esta incidencia?')) return;
-    this.runDelete(
-      this.adminService.deleteIncident(incident.id),
-      'Incidencia eliminada'
-    );
+    this.runDelete(this.adminService.deleteIncident(incident.id), 'Incidencia eliminada');
   }
 
   protected incidentTypeLabel(type: string): string {
@@ -367,15 +454,19 @@ export class AdminResourcesComponent {
   }
 
   protected statusLabel(status: VolunteerStatus): string {
-    return status === 'APPROVED'
-      ? 'Aprobado'
-      : status === 'REJECTED'
-        ? 'Rechazado'
-        : 'Pendiente';
+    return status === 'APPROVED' ? 'Aprobado' : status === 'REJECTED' ? 'Rechazado' : 'Pendiente';
   }
 
   protected severityLabel(severity: Severity): string {
     return severity === 'RED' ? 'Roja' : severity === 'YELLOW' ? 'Precaución' : 'Informativa';
+  }
+
+  protected zoneShapeLabel(zone: FloodZone): string {
+    if (zone.shape === 'POLYGON') {
+      const points = Array.isArray(zone.polygon) ? zone.polygon.length : 0;
+      return `Forma libre · ${points} pts`;
+    }
+    return `Círculo · ${zone.radius} m`;
   }
 
   protected formatDate(value: string): string {
@@ -387,6 +478,50 @@ export class AdminResourcesComponent {
           month: 'short',
           year: 'numeric'
         });
+  }
+
+  private isValidPoint(point: FloodZonePoint): boolean {
+    return (
+      Number.isFinite(point.lat) &&
+      Number.isFinite(point.lng) &&
+      point.lat >= -90 &&
+      point.lat <= 90 &&
+      point.lng >= -180 &&
+      point.lng <= 180
+    );
+  }
+
+  private centroid(points: FloodZonePoint[]): FloodZonePoint {
+    return {
+      lat: points.reduce((sum, point) => sum + point.lat, 0) / points.length,
+      lng: points.reduce((sum, point) => sum + point.lng, 0) / points.length
+    };
+  }
+
+  private pointsAround(center: FloodZonePoint, radius: number): FloodZonePoint[] {
+    const toDeg = 180 / Math.PI;
+    const earthRadius = 6371000;
+    const cosLat = Math.max(Math.cos(center.lat * (Math.PI / 180)), 0.000001);
+    const total = 8;
+
+    return Array.from({ length: total }, (_, index) => {
+      const angle = (index / total) * Math.PI * 2;
+      return {
+        lat: center.lat + ((radius * Math.sin(angle)) / earthRadius) * toDeg,
+        lng: center.lng + ((radius * Math.cos(angle)) / (earthRadius * cosLat)) * toDeg
+      };
+    });
+  }
+
+  private distanceMeters(a: FloodZonePoint, b: FloodZonePoint): number {
+    const toRad = Math.PI / 180;
+    const earthRadius = 6371000;
+    const dLat = (b.lat - a.lat) * toRad;
+    const dLng = (b.lng - a.lng) * toRad;
+    const haversine =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.sin(dLng / 2) ** 2;
+    return 2 * earthRadius * Math.asin(Math.sqrt(haversine));
   }
 
   private runSave(observable: any, message: string): void {

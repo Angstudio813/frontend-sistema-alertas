@@ -1,5 +1,14 @@
-import { Component, DestroyRef, ElementRef, ViewChild, afterNextRender, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  ViewChild,
+  afterNextRender,
+  inject,
+  signal
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Feature, FeatureCollection, Polygon } from 'geojson';
 import type * as maplibregl from 'maplibre-gl';
 import { TopbarComponent, BottomNavComponent } from '@shared/index';
 import { environment } from '@env/environment';
@@ -63,22 +72,31 @@ export class MapaComponent {
   }
 
   private loadMapData(): void {
-    this.mapaService.getMapData().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (data) => {
-        this.shelters.set(data.shelters.filter((item) => this.isValidCoordinate(item.lat, item.lng)));
-        this.blockedRoads.set(data.blockedRoads.filter((item) => this.isValidCoordinate(item.lat, item.lng)));
-        this.floodZones.set(data.floodZones.filter((item) => this.isValidCoordinate(item.lat, item.lng)));
-        this.loading.set(false);
-        if (this.map?.isStyleLoaded()) {
-          this.addZones();
-          this.addMarkers();
+    this.mapaService
+      .getMapData()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (data) => {
+          this.shelters.set(
+            data.shelters.filter((item) => this.isValidCoordinate(item.lat, item.lng))
+          );
+          this.blockedRoads.set(
+            data.blockedRoads.filter((item) => this.isValidCoordinate(item.lat, item.lng))
+          );
+          this.floodZones.set(
+            data.floodZones.filter((item) => this.isValidCoordinate(item.lat, item.lng))
+          );
+          this.loading.set(false);
+          if (this.map?.isStyleLoaded()) {
+            this.addZones();
+            this.addMarkers();
+          }
+        },
+        error: () => {
+          this.loading.set(false);
+          this.showReportMessage('No se pudieron cargar los datos del mapa.');
         }
-      },
-      error: () => {
-        this.loading.set(false);
-        this.showReportMessage('No se pudieron cargar los datos del mapa.');
-      }
-    });
+      });
   }
 
   private loadAdminIncidents(): void {
@@ -167,6 +185,7 @@ export class MapaComponent {
         if (!this.usingFallbackStyle && this.map) {
           this.usingFallbackStyle = true;
           this.map.setStyle(this.fallbackStyle());
+          this.map.once('style.load', () => this.addZones());
           return;
         }
         this.mapError.set(true);
@@ -252,11 +271,7 @@ export class MapaComponent {
     this.incidents().forEach((incident) => {
       new Marker({ element: this.buildIncidentElement(), anchor: 'bottom' })
         .setLngLat([incident.longitude, incident.latitude])
-        .setPopup(
-          new Popup({ offset: 28 }).setText(
-            `${incident.type} - ${incident.description}`
-          )
-        )
+        .setPopup(new Popup({ offset: 28 }).setText(`${incident.type} - ${incident.description}`))
         .addTo(this.map!);
     });
 
@@ -264,34 +279,86 @@ export class MapaComponent {
   }
 
   private addZones(): void {
-    if (!this.map || this.map.getSource('flood-zones')) {
+    if (!this.map || !this.map.isStyleLoaded()) {
       return;
     }
-    this.map.addSource('flood-zones', {
-      type: 'geojson',
-      data: {
-        type: 'FeatureCollection',
-        features: this.floodZones().map((zone) => ({
-          type: 'Feature' as const,
-          geometry: {
-            type: 'Point' as const,
-            coordinates: [zone.lng, zone.lat]
-          },
-          properties: { radius: zone.radius }
-        }))
-      }
-    });
 
+    const data: FeatureCollection<Polygon> = {
+      type: 'FeatureCollection',
+      features: this.zoneFeatures()
+    };
+    const source = this.map.getSource('flood-zones') as maplibregl.GeoJSONSource | undefined;
+
+    if (source) {
+      void source.setData(data);
+      return;
+    }
+
+    this.map.addSource('flood-zones', { type: 'geojson', data });
     this.map.addLayer({
-      id: 'flood-circles',
-      type: 'circle',
+      id: 'flood-zones-fill',
+      type: 'fill',
       source: 'flood-zones',
       paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 60, 16, 500],
-        'circle-color': 'rgba(186, 26, 26, 0.18)',
-        'circle-stroke-color': 'transparent'
+        'fill-color': '#dc2626',
+        'fill-opacity': 0.18
       }
     });
+    this.map.addLayer({
+      id: 'flood-zones-outline',
+      type: 'line',
+      source: 'flood-zones',
+      paint: {
+        'line-color': '#b91c1c',
+        'line-width': 1.6
+      }
+    });
+  }
+
+  private zoneFeatures(): Feature<Polygon>[] {
+    return this.floodZones().map((zone) => {
+      const points = Array.isArray(zone.polygon)
+        ? zone.polygon.filter((point) => this.isValidCoordinate(point.lat, point.lng))
+        : [];
+      const ring =
+        zone.shape === 'POLYGON' && points.length >= 3
+          ? this.closeRing(points.map<[number, number]>((point) => [point.lng, point.lat]))
+          : this.closeRing(this.circleRing(zone.lat, zone.lng, Math.max(zone.radius, 0)));
+
+      return {
+        type: 'Feature',
+        properties: { id: zone.id, name: zone.name ?? '' },
+        geometry: { type: 'Polygon', coordinates: [ring] }
+      };
+    });
+  }
+
+  private circleRing(lat: number, lng: number, radius: number, steps = 64): [number, number][] {
+    const earthRadius = 6371000;
+    const toDeg = 180 / Math.PI;
+    const cosLat = Math.max(Math.cos(lat * (Math.PI / 180)), 0.000001);
+    const ring: [number, number][] = [];
+
+    for (let index = 0; index < steps; index += 1) {
+      const angle = (index / steps) * Math.PI * 2;
+      const dLat = ((radius * Math.sin(angle)) / earthRadius) * toDeg;
+      const dLng = ((radius * Math.cos(angle)) / (earthRadius * cosLat)) * toDeg;
+      ring.push([lng + dLng, lat + dLat]);
+    }
+
+    return ring;
+  }
+
+  private closeRing(ring: [number, number][]): [number, number][] {
+    if (ring.length === 0) {
+      return ring;
+    }
+    const [firstLng, firstLat] = ring[0];
+    const [lastLng, lastLat] = ring[ring.length - 1];
+    if (firstLng !== lastLng || firstLat !== lastLat) {
+      ring.push([firstLng, firstLat]);
+    }
+    return ring;
   }
 
   protected locate(): void {
@@ -334,7 +401,7 @@ export class MapaComponent {
   protected reportIncident(): void {
     if (!navigator.geolocation) {
       this.showReportMessage(
-        'Tu navegador no permite obtener la ubicación. La incidencia no se pudo enviar.',
+        'Tu navegador no permite obtener la ubicación. La incidencia no se pudo enviar.'
       );
       return;
     }
@@ -355,14 +422,12 @@ export class MapaComponent {
           .subscribe({
             next: () => this.showReportMessage('Incidencia reportada correctamente.'),
             error: () =>
-              this.showReportMessage(
-                'No se pudo reportar la incidencia. Verifica tu conexión.',
-              )
+              this.showReportMessage('No se pudo reportar la incidencia. Verifica tu conexión.')
           });
       },
       () =>
         this.showReportMessage(
-          'No se pudo obtener tu ubicación. Activa el GPS o los permisos del navegador.',
+          'No se pudo obtener tu ubicación. Activa el GPS o los permisos del navegador.'
         ),
       { timeout: 5000 }
     );

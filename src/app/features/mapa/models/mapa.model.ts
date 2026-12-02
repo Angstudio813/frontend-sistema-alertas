@@ -14,11 +14,20 @@ export interface BlockedRoad {
   name?: string;
 }
 
+export type FloodZoneShape = 'CIRCLE' | 'POLYGON';
+
+export interface FloodZonePoint {
+  lat: number;
+  lng: number;
+}
+
 export interface FloodZone {
   id: string;
   lat: number;
   lng: number;
   radius: number;
+  shape?: FloodZoneShape;
+  polygon?: FloodZonePoint[] | null;
   name?: string;
 }
 

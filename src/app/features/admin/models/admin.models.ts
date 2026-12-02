@@ -1,6 +1,12 @@
 export type ItemCategory = 'FOOD' | 'CLOTHING' | 'MEDICINE' | 'TOOLS';
 export type Severity = 'RED' | 'YELLOW' | 'GREEN';
 export type VolunteerStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type FloodZoneShape = 'CIRCLE' | 'POLYGON';
+
+export interface FloodZonePoint {
+  lat: number;
+  lng: number;
+}
 
 export interface InventoryItem {
   id: string;
@@ -29,6 +35,8 @@ export interface FloodZone {
   lat: number;
   lng: number;
   radius: number;
+  shape: FloodZoneShape;
+  polygon?: FloodZonePoint[] | null;
   severity: Severity;
 }
 
