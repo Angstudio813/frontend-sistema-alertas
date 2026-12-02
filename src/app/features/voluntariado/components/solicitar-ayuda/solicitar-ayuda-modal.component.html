@@ -41,8 +41,43 @@
           Entendido, cerrar
         </button>
       </div>
+    } @else if (isBlocked()) {
+      <div class="blocked-state">
+        <div class="blocked-icon">
+          <span class="material-symbols-outlined">timer</span>
+        </div>
+        <h3>No puedes enviar más solicitudes por ahora</h3>
+        <p>
+          {{
+            errorMessage() ||
+              'Has realizado demasiadas solicitudes de ayuda en poco tiempo.'
+          }}
+        </p>
+        @if (warning()) {
+          <p class="blocked-warning">{{ warning() }}</p>
+        }
+        <p class="blocked-countdown">
+          Podrás volver a intentarlo en <strong>{{ blockedLabel() }}</strong>.
+        </p>
+        <button class="secondary-btn" type="button" (click)="close.emit()">Cerrar</button>
+      </div>
     } @else {
       <form class="modal-body" (ngSubmit)="submitHelpRequest()">
+        @if (warning()) {
+          <div class="warning-banner" role="alert">
+            <span class="material-symbols-outlined">warning</span>
+            <span>{{ warning() }}</span>
+          </div>
+        }
+
+        @if (limitStatus() && (limitStatus()?.attempts ?? 0) > 0) {
+          <p class="limit-hint">
+            Solicitudes recientes: <strong>{{ limitStatus()?.attempts }} de {{ limit() }}</strong>.
+            Te quedan <strong>{{ remaining() }}</strong> en los próximos
+            {{ (limitStatus()?.windowSeconds ?? 600) / 60 }} minutos.
+          </p>
+        }
+
         @if (errorMessage()) {
           <div class="alert-banner" role="alert">
             <span class="material-symbols-outlined">error</span>
@@ -198,7 +233,11 @@
           <button type="button" class="secondary-btn" (click)="close.emit()">
             Cancelar
           </button>
-          <button type="submit" class="primary-btn submit-sos-btn" [disabled]="loading()">
+          <button
+            type="submit"
+            class="primary-btn submit-sos-btn"
+            [disabled]="loading() || isBlocked()"
+          >
             @if (loading()) {
               <span class="material-symbols-outlined spin">sync</span>
               <span>Enviando solicitud...</span>

@@ -67,7 +67,9 @@
   incidents: {
     admin: '/incidents/admin',
     update: (id: string) => `/incidents/${id}`,
-    remove: (id: string) => `/incidents/${id}`
+    remove: (id: string) => `/incidents/${id}`,
+    falseReport: (id: string) => `/incidents/${id}/false-report`,
+    helpRequestStatus: '/incidents/help-request-status'
   },
   resources: {
     stock: '/resources/stock',

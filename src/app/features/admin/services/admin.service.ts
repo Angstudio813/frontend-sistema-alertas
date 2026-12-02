@@ -122,6 +122,19 @@ export class AdminService {
     return this.http.delete<void>(this.url(API_ENDPOINTS.incidents.remove(id)));
   }
 
+  markIncidentAsFalse(
+    id: string,
+    blockMinutes?: number
+  ): Observable<{
+    incident: Incident;
+    restriction: { blockedUntil: string | null; warning: string | null } | null;
+  }> {
+    return this.http.patch<{
+      incident: Incident;
+      restriction: { blockedUntil: string | null; warning: string | null } | null;
+    }>(this.url(API_ENDPOINTS.incidents.falseReport(id)), { blockMinutes });
+  }
+
   private url(endpoint: string): string {
     return `${this.baseUrl}${endpoint}`;
   }

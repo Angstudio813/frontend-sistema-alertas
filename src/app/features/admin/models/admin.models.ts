@@ -61,6 +61,8 @@ export interface Incident {
   latitude: number;
   longitude: number;
   metadata?: Record<string, unknown> | null;
+  isFalseReport?: boolean;
+  falseReportedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

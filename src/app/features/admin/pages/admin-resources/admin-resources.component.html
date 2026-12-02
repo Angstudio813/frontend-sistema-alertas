@@ -209,7 +209,7 @@
     @if (tab() === 'incidents') {
       <section class="panel">
         <div class="panel-head"><h2>Incidentes de emergencia</h2></div>
-        <p class="panel-hint">Los incidentes activos también se muestran como marcadores rojos en el mapa para administradores.</p>
+        <p class="panel-hint">Los incidentes activos también se muestran como marcadores rojos en el mapa para administradores. Si marcas una solicitud como falsa se registra una advertencia; al acumular dos, el usuario queda bloqueado 60 minutos para enviar nuevas solicitudes.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Ubicación</th><th>Origen</th><th>Estado</th><th></th></tr></thead>
@@ -221,12 +221,20 @@
                   <td>{{ item.description }}</td>
                   <td>{{ item.latitude }}, {{ item.longitude }}</td>
                   <td>{{ item.source }}</td>
-                  <td><span class="badge" [attr.data-status]="item.status">{{ item.status === 'ACTIVE' ? 'Activo' : 'Resuelto' }}</span></td>
+                  <td>
+                    <span class="badge" [attr.data-status]="item.status">{{ item.status === 'ACTIVE' ? 'Activo' : 'Resuelto' }}</span>
+                    @if (item.isFalseReport) {
+                      <span class="badge" data-status="FALSE">Falsa</span>
+                    }
+                  </td>
                   <td class="actions">
                     @if (item.status === 'ACTIVE') {
                       <button type="button" class="link" (click)="changeIncidentStatus(item, 'RESOLVED')">Resolver</button>
                     } @else {
                       <button type="button" class="link" (click)="changeIncidentStatus(item, 'ACTIVE')">Reactivar</button>
+                    }
+                    @if (!item.isFalseReport) {
+                      <button type="button" class="link danger" (click)="markIncidentAsFalse(item)">Marcar falsa</button>
                     }
                     <button type="button" class="link danger" (click)="deleteIncident(item)">Eliminar</button>
                   </td>

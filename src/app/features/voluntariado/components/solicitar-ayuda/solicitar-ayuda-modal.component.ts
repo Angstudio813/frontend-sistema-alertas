@@ -1,5 +1,14 @@
-import { Component, EventEmitter, inject, Output, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  EventEmitter,
+  Output,
+  computed,
+  inject,
+  signal
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '@env/environment';
 import { API_ENDPOINTS } from '@core/api/api-endpoints';
@@ -12,6 +21,18 @@ export interface HelpNeed {
   icon: string;
 }
 
+interface HelpRequestStatus {
+  allowed: boolean;
+  attempts: number;
+  limit: number;
+  remaining: number;
+  windowSeconds: number;
+  blockedUntil: string | null;
+  retryAfterSeconds: number;
+  warning: string | null;
+  falseReportCount: number;
+}
+
 @Component({
   selector: 'app-solicitar-ayuda-modal',
   standalone: true,
@@ -21,6 +42,8 @@ export interface HelpNeed {
 })
 export class SolicitarAyudaModalComponent {
   private readonly http = inject(HttpClient);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly clientId = this.resolveClientId();
   protected readonly network = inject(NetworkStatusService);
 
   @Output() close = new EventEmitter<void>();
@@ -50,6 +73,90 @@ export class SolicitarAyudaModalComponent {
   protected readonly successTicket = signal<string | null>(null);
   protected readonly isOfflineSubmission = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly limitStatus = signal<HelpRequestStatus | null>(null);
+  protected readonly now = signal(Date.now());
+
+  protected readonly isBlocked = computed(() => {
+    const blockedUntil = this.limitStatus()?.blockedUntil;
+    return Boolean(blockedUntil && new Date(blockedUntil).getTime() > this.now());
+  });
+
+  protected readonly blockedLabel = computed(() => {
+    const blockedUntil = this.limitStatus()?.blockedUntil;
+    if (!blockedUntil) {
+      return '';
+    }
+    const seconds = Math.max(
+      0,
+      Math.ceil((new Date(blockedUntil).getTime() - this.now()) / 1000)
+    );
+    const minutes = Math.floor(seconds / 60);
+    return `${minutes}:${(seconds % 60).toString().padStart(2, '0')}`;
+  });
+
+  protected readonly warning = computed(() => this.limitStatus()?.warning ?? null);
+  protected readonly remaining = computed(() => this.limitStatus()?.remaining ?? null);
+  protected readonly limit = computed(() => this.limitStatus()?.limit ?? 3);
+
+  constructor() {
+    this.refreshLimitStatus();
+    const timer = setInterval(() => {
+      const current = Date.now();
+      this.now.set(current);
+      const blockedUntil = this.limitStatus()?.blockedUntil;
+      if (blockedUntil && new Date(blockedUntil).getTime() <= current) {
+        this.limitStatus.update((status) =>
+          status
+            ? {
+                ...status,
+                allowed: true,
+                blockedUntil: null,
+                retryAfterSeconds: 0,
+                remaining: status.limit
+              }
+            : status
+        );
+        this.refreshLimitStatus();
+      }
+    }, 1000);
+    this.destroyRef.onDestroy(() => clearInterval(timer));
+  }
+
+  private resolveClientId(): string {
+    const key = 'pontealerta_help_client_id';
+    try {
+      const existing = localStorage.getItem(key);
+      if (existing) {
+        return existing;
+      }
+      const generated =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `client-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      localStorage.setItem(key, generated);
+      return generated;
+    } catch {
+      return `client-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+  }
+
+  private refreshLimitStatus(): void {
+    const url =
+      `${environment.apiBaseUrl}${API_ENDPOINTS.incidents.helpRequestStatus}` +
+      `?clientId=${encodeURIComponent(this.clientId)}`;
+    this.http
+      .get<HelpRequestStatus>(url)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          this.limitStatus.set(status);
+          if (status.allowed) {
+            this.errorMessage.set(null);
+          }
+        },
+        error: () => undefined
+      });
+  }
 
   protected onSearchDistrict(text: string): void {
     this.districtSearch.set(text);
@@ -110,6 +217,13 @@ export class SolicitarAyudaModalComponent {
   }
 
   protected submitHelpRequest(): void {
+    if (this.isBlocked()) {
+      this.errorMessage.set(
+        'Todavía no puedes enviar otra solicitud. Espera a que termine el bloqueo temporal.'
+      );
+      return;
+    }
+
     if (!this.contactName.trim() || !this.phone.trim()) {
       this.errorMessage.set('Por favor ingresa tu nombre y un teléfono de contacto.');
       return;
@@ -127,6 +241,7 @@ export class SolicitarAyudaModalComponent {
       latitude,
       longitude,
       source: 'DAMNIFICADO',
+      clientId: this.clientId,
       contactName: this.contactName.trim(),
       phone: this.phone.trim(),
       ubigeo: ubigeo?.code || '200101',
@@ -164,10 +279,47 @@ export class SolicitarAyudaModalComponent {
         this.loading.set(false);
         this.isOfflineSubmission.set(false);
         this.successTicket.set(res.id || 'REG-' + Math.floor(Math.random() * 90000 + 10000));
+        this.refreshLimitStatus();
         this.submitted.emit(res);
       },
-      error: () => {
-        // Fallback de contingencia: Si falló la red, guardar en cola offline
+      error: (err) => {
+        const status = err?.status as number | undefined;
+        const body = err?.error as
+          | (Partial<HelpRequestStatus> & { message?: string | string[] })
+          | null;
+        const detail = body?.message;
+        const message = Array.isArray(detail) ? detail.join('. ') : detail;
+
+        if (status === 429) {
+          if (body && typeof body === 'object') {
+            this.limitStatus.set({
+              allowed: false,
+              attempts: body.attempts ?? 0,
+              limit: body.limit ?? 3,
+              remaining: body.remaining ?? 0,
+              windowSeconds: body.windowSeconds ?? 600,
+              blockedUntil: body.blockedUntil ?? null,
+              retryAfterSeconds: body.retryAfterSeconds ?? 0,
+              warning: body.warning ?? null,
+              falseReportCount: body.falseReportCount ?? 0
+            });
+          }
+          this.loading.set(false);
+          this.errorMessage.set(
+            message || 'Has realizado demasiadas solicitudes. Espera unos minutos.'
+          );
+          return;
+        }
+
+        if (status && status < 500) {
+          this.loading.set(false);
+          this.errorMessage.set(
+            message || 'No se pudo enviar la solicitud. Revisa los datos e inténtalo otra vez.'
+          );
+          return;
+        }
+
+        // Fallback de contingencia: solo para errores de red o del servidor.
         const offlineTicket = this.network.queueOfflineHelpRequest(payload);
         this.loading.set(false);
         this.isOfflineSubmission.set(true);

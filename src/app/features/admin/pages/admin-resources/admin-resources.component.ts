@@ -485,6 +485,31 @@ export class AdminResourcesComponent {
       });
   }
 
+  protected markIncidentAsFalse(incident: Incident): void {
+    if (
+      !confirm(
+        '¿Confirmas que esta solicitud es falsa? Se registrará una advertencia para el usuario y, si acumula otra, se bloqueará su envío.'
+      )
+    ) {
+      return;
+    }
+
+    this.adminService
+      .markIncidentAsFalse(incident.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          this.showSuccess(
+            res.restriction?.blockedUntil
+              ? 'Solicitud marcada como falsa. El usuario quedó bloqueado temporalmente.'
+              : 'Solicitud marcada como falsa. Se registró una advertencia al usuario.'
+          );
+          this.loadAll();
+        },
+        error: () => this.error.set('No se pudo marcar la solicitud como falsa.')
+      });
+  }
+
   protected deleteIncident(incident: Incident): void {
     if (!confirm('¿Eliminar esta incidencia?')) return;
     this.runDelete(this.adminService.deleteIncident(incident.id), 'Incidencia eliminada');

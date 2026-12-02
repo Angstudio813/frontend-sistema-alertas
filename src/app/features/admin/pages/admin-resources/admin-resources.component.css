@@ -334,6 +334,11 @@ tr:last-child td {
   color: #b45309;
 }
 
+.badge[data-status='FALSE'] {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
 .alert,
 .success {
   margin: 0 0 12px;
