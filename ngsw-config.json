@@ -37,8 +37,7 @@
     {
       "name": "coer-alerts-api",
       "urls": [
-        "https://api.pontealerta.site/alerts**",
-        "https://api.pontealerta.site/publications**"
+        "https://api.pontealerta.site/alerts$"
       ],
       "cacheConfig": {
         "maxSize": 100,
