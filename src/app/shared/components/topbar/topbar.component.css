@@ -3,15 +3,18 @@
 }
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   height: 64px;
   padding: 0 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--outline-variant);
   box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  z-index: 50;
 }
 
 .topbar-left,
@@ -30,10 +33,11 @@
 .topbar-right {
   flex: 0 0 auto;
   justify-content: flex-end;
+  gap: 8px;
 }
 
 .topbar-title {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   margin: 0;
   text-align: center;
   font-size: 20px;
@@ -43,4 +47,188 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.desktop-nav {
+  display: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.desktop-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  color: var(--on-surface-variant);
+  font-family: 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: 0.15s;
+}
+
+.desktop-link:hover {
+  background: var(--surface-container-low);
+  color: var(--primary);
+}
+
+.desktop-link--active {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.desktop-link .material-symbols-outlined {
+  font-size: 19px;
+}
+
+.admin-wrap {
+  position: relative;
+}
+
+.admin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: 9px;
+  color: var(--primary);
+  font-family: 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.admin-btn:hover,
+.admin-btn--open {
+  background: var(--surface-container-low);
+  border-color: var(--primary);
+}
+
+.admin-btn .material-symbols-outlined {
+  font-size: 19px;
+}
+
+.admin-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: min(260px, calc(100vw - 24px));
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: 12px;
+  box-shadow: 0 16px 32px rgb(15 23 42 / 18%);
+}
+
+.admin-menu-title {
+  margin: 4px 8px 6px;
+  color: var(--on-surface-variant);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.admin-menu a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  color: var(--on-surface);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.admin-menu a:hover {
+  background: var(--surface-container-low);
+  color: var(--primary);
+}
+
+.admin-menu .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--primary);
+}
+
+.admin-backdrop {
+  position: fixed;
+  top: 64px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  background: transparent;
+  border: none;
+  cursor: default;
+}
+
+.avatar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.avatar-btn:hover {
+  background: var(--surface-container-low);
+}
+
+.avatar-btn .material-symbols-outlined {
+  font-size: 26px;
+}
+
+@media (min-width: 1024px) {
+  .topbar {
+    padding: 0 24px;
+  }
+
+  .desktop-nav {
+    display: flex;
+    flex-shrink: 0;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .desktop-label,
+  .admin-label,
+  .topbar-title {
+    display: none;
+  }
+}
+
+@media (min-width: 1200px) {
+  .desktop-label,
+  .admin-label {
+    display: inline;
+  }
+}
+
+@media (max-width: 700px) {
+  .topbar-title {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    padding: 0 12px;
+    gap: 6px;
+  }
+
+  .admin-label,
+  .desktop-label {
+    display: none;
+  }
 }

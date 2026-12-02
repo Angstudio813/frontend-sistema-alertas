@@ -70,3 +70,9 @@
   line-height: 16px;
   font-weight: 500;
 }
+
+@media (min-width: 1024px) {
+  :host {
+    display: none;
+  }
+}

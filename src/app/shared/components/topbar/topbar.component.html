@@ -2,11 +2,69 @@
   <div class="topbar-left">
     <ng-content select="[topbar-left]" />
   </div>
+
   @if (title()) {
     <h1 class="topbar-title">{{ title() }}</h1>
   }
+
+  <nav class="desktop-nav" aria-label="Navegación principal">
+    @for (item of navItems; track item.route) {
+      <a
+        class="desktop-link"
+        [routerLink]="item.route"
+        routerLinkActive="desktop-link--active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        [attr.aria-label]="item.label"
+        (click)="closeAdminMenu()"
+      >
+        <span class="material-symbols-outlined">{{ item.icon }}</span>
+        <span class="desktop-label">{{ item.label }}</span>
+      </a>
+    }
+  </nav>
+
   <div class="topbar-right">
     <ng-content select="[topbar-right]" />
+
+    @if (session.isAdmin()) {
+      <div class="admin-wrap">
+        <button
+          type="button"
+          class="admin-btn"
+          [class.admin-btn--open]="adminMenuOpen()"
+          aria-label="Menú de administración"
+          [attr.aria-expanded]="adminMenuOpen()"
+          (click)="toggleAdminMenu()"
+        >
+          <span class="material-symbols-outlined">admin_panel_settings</span>
+          <span class="admin-label">Admin</span>
+        </button>
+
+        @if (adminMenuOpen()) {
+          <button
+            type="button"
+            class="admin-backdrop"
+            aria-label="Cerrar menú de administración"
+            (click)="closeAdminMenu()"
+          ></button>
+
+          <div class="admin-menu" role="menu">
+            <p class="admin-menu-title">Panel de administración</p>
+            @for (item of adminItems; track item.route) {
+              <a
+                role="menuitem"
+                [routerLink]="item.route"
+                (click)="closeAdminMenu()"
+              >
+                <span class="material-symbols-outlined">{{ item.icon }}</span>
+                <span>{{ item.label }}</span>
+              </a>
+            }
+          </div>
+        }
+      </div>
+    }
+
     @if (showAvatar()) {
       <a class="avatar-btn" routerLink="/perfil" aria-label="Cuenta">
         <span class="material-symbols-outlined">account_circle</span>

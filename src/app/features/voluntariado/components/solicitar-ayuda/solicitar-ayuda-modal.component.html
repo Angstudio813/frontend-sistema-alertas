@@ -6,7 +6,9 @@
       </div>
       <div class="modal-header-text">
         <h2 class="modal-title">Solicitar Ayuda Inmediata</h2>
-        <p class="modal-subtitle">Envía tus datos y necesidades para que brigadas y voluntarios puedan localizarte.</p>
+        <p class="modal-subtitle">
+          En una emergencia envía lo esencial. Si tienes GPS, solo necesitas confirmar.
+        </p>
       </div>
       <button class="close-btn" type="button" (click)="close.emit()" aria-label="Cerrar">
         <span class="material-symbols-outlined">close</span>
@@ -62,7 +64,7 @@
         <button class="secondary-btn" type="button" (click)="close.emit()">Cerrar</button>
       </div>
     } @else {
-      <form class="modal-body" (ngSubmit)="submitHelpRequest()">
+      <form id="helpRequestForm" class="modal-body" (ngSubmit)="submitHelpRequest()">
         @if (warning()) {
           <div class="warning-banner" role="alert">
             <span class="material-symbols-outlined">warning</span>
@@ -85,83 +87,61 @@
           </div>
         }
 
-        <!-- 1. Ubicación y Ubigeo -->
-        <fieldset class="form-section">
-          <legend class="section-title">
+        <section class="quick-card">
+          <div class="quick-head">
             <span class="step-num">1</span>
-            ¿Dónde te encuentras en Piura?
-          </legend>
-
-          <div class="field-group">
-            <label class="field-label" for="districtInput">Distrito o Ubigeo</label>
-            <div class="input-wrap">
-              <span class="material-symbols-outlined input-icon">location_on</span>
-              <input
-                id="districtInput"
-                class="field-input"
-                type="text"
-                placeholder="Escribe tu distrito (ej: Catacaos, Castilla, Sullana...)"
-                [ngModel]="districtSearch()"
-                (ngModelChange)="onSearchDistrict($event)"
-                name="districtSearch"
-                autocomplete="off"
-              />
+            <div>
+              <h3>¿Dónde estás?</h3>
+              <p>Intentamos usar tu GPS. Si falla, elige tu distrito.</p>
             </div>
-
-            <!-- Sugerencias automáticas que rellenan el Ubigeo -->
-            @if (filteredUbigeos().length > 0 && !selectedUbigeo()) {
-              <div class="suggestions-dropdown">
-                <span class="dropdown-tip">Sugerencias encontradas (haz clic para autocompletar):</span>
-                @for (item of filteredUbigeos(); track item.code) {
-                  <button
-                    type="button"
-                    class="suggestion-item"
-                    (click)="selectUbigeo(item)"
-                  >
-                    <span class="sug-district">{{ item.district }}</span>
-                    <span class="sug-meta">{{ item.province }} &bull; Ubigeo: <strong>{{ item.code }}</strong></span>
-                  </button>
-                }
-              </div>
-            }
-
-            @if (selectedUbigeo()) {
-              <div class="selected-ubigeo-chip">
-                <span class="material-symbols-outlined">check</span>
-                <span>Distrito: <strong>{{ selectedUbigeo()?.district }}</strong> (Ubigeo oficial: <strong>{{ selectedUbigeo()?.code }}</strong>)</span>
-                <button type="button" class="chip-clear" (click)="selectedUbigeo.set(null)" title="Cambiar distrito">
-                  <span class="material-symbols-outlined">edit</span>
-                </button>
-              </div>
-            }
           </div>
 
-          <div class="field-group">
-            <div class="label-with-action">
-              <label class="field-label" for="addressInput">Dirección o Referencia</label>
-              <button type="button" class="gps-btn" (click)="getGpsLocation()" [disabled]="loading()">
-                <span class="material-symbols-outlined">my_location</span>
-                <span>{{ gpsLocation() ? 'GPS Obtenido' : 'Usar mi GPS' }}</span>
-              </button>
+          <div class="location-row">
+            <div class="gps-status" [attr.data-status]="gpsStatus()">
+              <span class="material-symbols-outlined" [class.spin]="locating()">{{ gpsIcon() }}</span>
+              <div>
+                <strong>{{ gpsLabel() }}</strong>
+                <small>{{ gpsLocation() ? 'Ubicación precisa lista' : 'También puedes seleccionar tu distrito' }}</small>
+              </div>
             </div>
-            <input
-              id="addressInput"
-              class="field-input"
-              type="text"
-              placeholder="Ej: AA.HH. Los Polvorines Mz. B Lote 12 (frente al canal)"
-              [(ngModel)]="address"
-              name="address"
-            />
+            <button
+              type="button"
+              class="gps-btn"
+              (click)="getGpsLocation(true)"
+              [disabled]="locating()"
+            >
+              <span class="material-symbols-outlined" [class.spin]="locating()">my_location</span>
+              <span>{{ gpsLocation() ? 'Actualizar GPS' : 'Usar mi ubicación' }}</span>
+            </button>
           </div>
-        </fieldset>
 
-        <!-- 2. Necesidades Urgentes -->
-        <fieldset class="form-section">
-          <legend class="section-title">
+          @if (!gpsLocation()) {
+            <select
+              class="field-input field-select"
+              [value]="selectedUbigeo()?.code || ''"
+              (change)="onDistrictSelect($event)"
+              aria-label="Selecciona tu distrito"
+            >
+              <option value="" disabled>Selecciona tu distrito</option>
+              @for (item of districts; track item.code) {
+                <option [value]="item.code">{{ item.district }} — {{ item.province }}</option>
+              }
+            </select>
+          } @else {
+            <button type="button" class="link-btn" (click)="clearGps()">
+              No es mi ubicación, elegir distrito
+            </button>
+          }
+        </section>
+
+        <section class="quick-card">
+          <div class="quick-head">
             <span class="step-num">2</span>
-            ¿Qué necesitas con urgencia?
-          </legend>
-          <p class="section-hint">Selecciona una o más necesidades prioritarias:</p>
+            <div>
+              <h3>¿Qué necesitas?</h3>
+              <p>Ya marcamos lo más común. Ajusta si hace falta.</p>
+            </div>
+          </div>
 
           <div class="needs-grid">
             @for (need of availableNeeds; track need.id) {
@@ -169,6 +149,7 @@
                 type="button"
                 class="need-chip"
                 [class.need-chip--active]="isNeedSelected(need.id)"
+                [class.need-chip--urgent]="need.id === 'rescate'"
                 (click)="toggleNeed(need.id)"
               >
                 <span class="material-symbols-outlined">{{ need.icon }}</span>
@@ -179,75 +160,102 @@
               </button>
             }
           </div>
-        </fieldset>
+        </section>
 
-        <!-- 3. Datos de Contacto -->
-        <fieldset class="form-section">
-          <legend class="section-title">
+        <section class="quick-card">
+          <div class="quick-head">
             <span class="step-num">3</span>
-            Datos para comunicarnos contigo
-          </legend>
-
-          <div class="fields-row">
-            <div class="field-group">
-              <label class="field-label" for="contactNameInput">Tu Nombre o Familia</label>
-              <input
-                id="contactNameInput"
-                class="field-input"
-                type="text"
-                placeholder="Ej: Juan Pérez / Familia Ramos"
-                [(ngModel)]="contactName"
-                name="contactName"
-                required
-              />
+            <div>
+              <h3>¿Cómo te contactamos?</h3>
+              <p>El teléfono es obligatorio. El nombre es opcional.</p>
             </div>
+          </div>
 
-            <div class="field-group">
-              <label class="field-label" for="phoneInput">Teléfono / WhatsApp</label>
+          <div class="contact-row">
+            <label class="compact-label">
+              Teléfono / WhatsApp
               <input
-                id="phoneInput"
                 class="field-input"
                 type="tel"
-                placeholder="Ej: 987 654 321"
                 [(ngModel)]="phone"
                 name="phone"
+                placeholder="987 654 321"
+                autocomplete="tel"
+                inputmode="tel"
                 required
               />
-            </div>
+            </label>
+            <label class="compact-label">
+              Nombre (opcional)
+              <input
+                class="field-input"
+                type="text"
+                [(ngModel)]="contactName"
+                name="contactName"
+                placeholder="Tu nombre o familia"
+                autocomplete="name"
+              />
+            </label>
           </div>
 
-          <div class="field-group">
-            <label class="field-label" for="descInput">Situación actual (Opcional)</label>
-            <textarea
-              id="descInput"
-              class="field-textarea"
-              rows="2"
-              placeholder="Ej: Somos 4 personas (1 adulto mayor y un bebé), el agua subió 30cm, no tenemos agua potable."
-              [(ngModel)]="description"
-              name="description"
-            ></textarea>
-          </div>
-        </fieldset>
+          @if (contactFromProfile()) {
+            <p class="autofill-hint">
+              <span class="material-symbols-outlined">verified_user</span>
+              Datos tomados de tu perfil. Puedes editarlos antes de enviar.
+            </p>
+          }
+        </section>
 
-        <footer class="modal-footer">
-          <button type="button" class="secondary-btn" (click)="close.emit()">
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            class="primary-btn submit-sos-btn"
-            [disabled]="loading() || isBlocked()"
-          >
-            @if (loading()) {
-              <span class="material-symbols-outlined spin">sync</span>
-              <span>Enviando solicitud...</span>
-            } @else {
-              <span class="material-symbols-outlined">{{ !network.isOnline() ? 'save' : 'send' }}</span>
-              <span>{{ !network.isOnline() ? 'Guardar y Enviar al Conectar' : 'Enviar Solicitud de Ayuda' }}</span>
-            }
-          </button>
-        </footer>
+        <button type="button" class="details-toggle" (click)="showDetails.set(!showDetails())">
+          <span class="material-symbols-outlined">{{ showDetails() ? 'expand_less' : 'expand_more' }}</span>
+          {{ showDetails() ? 'Ocultar detalles' : 'Agregar dirección o detalles (opcional)' }}
+        </button>
+
+        @if (showDetails()) {
+          <section class="details-card">
+            <label class="compact-label">
+              Dirección o referencia
+              <input
+                class="field-input"
+                type="text"
+                [(ngModel)]="address"
+                name="address"
+                placeholder="Ej: AA.HH. Los Polvorines Mz. B Lote 12"
+              />
+            </label>
+            <label class="compact-label">
+              Situación actual
+              <textarea
+                class="field-textarea"
+                rows="2"
+                [(ngModel)]="description"
+                name="description"
+                placeholder="Ej: Somos 4 personas, un adulto mayor y un bebé. El agua subió 30 cm."
+              ></textarea>
+            </label>
+          </section>
+        }
       </form>
+
+      <footer class="modal-footer">
+        <button type="button" class="secondary-btn" (click)="close.emit()">
+          Cancelar
+        </button>
+        <button
+          type="button"
+          class="primary-btn submit-sos-btn"
+          [disabled]="loading() || isBlocked()"
+          (click)="submitHelpRequest()"
+        >
+          @if (loading()) {
+            <span class="material-symbols-outlined spin">sync</span>
+            <span>Enviando solicitud...</span>
+          } @else {
+            <span class="material-symbols-outlined">{{ !network.isOnline() ? 'save' : 'send' }}</span>
+            <span>{{ !network.isOnline() ? 'Guardar y Enviar al Conectar' : 'Enviar solicitud de ayuda' }}</span>
+          }
+        </button>
+      </footer>
     }
   </div>
 </div>

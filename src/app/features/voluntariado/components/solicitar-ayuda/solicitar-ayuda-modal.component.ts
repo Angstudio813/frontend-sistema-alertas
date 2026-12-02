@@ -12,7 +12,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '@env/environment';
 import { API_ENDPOINTS } from '@core/api/api-endpoints';
-import { searchUbigeos, UbigeoItem, UBIGEOS_PIURA } from '@core/data/ubigeo-piura.data';
+import { SessionService } from '@core/auth/services/session.service';
+import { UbigeoItem, UBIGEOS_PIURA } from '@core/data/ubigeo-piura.data';
 import { NetworkStatusService } from '@core/services/network-status.service';
 
 export interface HelpNeed {
@@ -42,6 +43,7 @@ interface HelpRequestStatus {
 })
 export class SolicitarAyudaModalComponent {
   private readonly http = inject(HttpClient);
+  private readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly clientId = this.resolveClientId();
   protected readonly network = inject(NetworkStatusService);
@@ -49,9 +51,13 @@ export class SolicitarAyudaModalComponent {
   @Output() close = new EventEmitter<void>();
   @Output() submitted = new EventEmitter<any>();
 
-  protected readonly districtSearch = signal('');
-  protected readonly filteredUbigeos = signal<UbigeoItem[]>(UBIGEOS_PIURA.slice(0, 6));
+  protected readonly districts = [...UBIGEOS_PIURA].sort(
+    (a, b) =>
+      a.province.localeCompare(b.province) || a.district.localeCompare(b.district)
+  );
   protected readonly selectedUbigeo = signal<UbigeoItem | null>(null);
+  protected readonly showDetails = signal(false);
+  protected readonly gpsStatus = signal<'idle' | 'locating' | 'ok' | 'error'>('idle');
 
   protected readonly availableNeeds: HelpNeed[] = [
     { id: 'agua', label: 'Agua Potable', icon: 'water_drop' },
@@ -70,11 +76,13 @@ export class SolicitarAyudaModalComponent {
   protected gpsLocation = signal<{ lat: number; lng: number } | null>(null);
 
   protected readonly loading = signal(false);
+  protected readonly locating = signal(false);
   protected readonly successTicket = signal<string | null>(null);
   protected readonly isOfflineSubmission = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly limitStatus = signal<HelpRequestStatus | null>(null);
   protected readonly now = signal(Date.now());
+  protected readonly contactFromProfile = signal(false);
 
   protected readonly isBlocked = computed(() => {
     const blockedUntil = this.limitStatus()?.blockedUntil;
@@ -99,7 +107,19 @@ export class SolicitarAyudaModalComponent {
   protected readonly limit = computed(() => this.limitStatus()?.limit ?? 3);
 
   constructor() {
+    const user = this.session.user();
+    this.contactName = this.isValidContactName(user?.name) ? user!.name! : '';
+    this.phone = user?.phone ?? '';
+    this.contactFromProfile.set(
+      Boolean(this.contactName.trim() || this.phone.trim())
+    );
+
+    this.loadProfileContact();
     this.refreshLimitStatus();
+
+    // En una emergencia, intentamos ubicar al usuario sin un clic extra.
+    this.getGpsLocation();
+
     const timer = setInterval(() => {
       const current = Date.now();
       this.now.set(current);
@@ -120,6 +140,40 @@ export class SolicitarAyudaModalComponent {
       }
     }, 1000);
     this.destroyRef.onDestroy(() => clearInterval(timer));
+  }
+
+  private loadProfileContact(): void {
+    if (!this.session.isAuthenticated()) {
+      return;
+    }
+
+    this.http
+      .get<{ name?: string; phone?: string | null }>(
+        `${environment.apiBaseUrl}${API_ENDPOINTS.profile.me}`
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (profile) => {
+          if (this.isValidContactName(profile.name)) {
+            this.contactName = profile.name!;
+          }
+          if (profile.phone?.trim()) {
+            this.phone = profile.phone;
+          }
+          if (
+            this.isValidContactName(profile.name) ||
+            profile.phone?.trim()
+          ) {
+            this.contactFromProfile.set(true);
+          }
+        },
+        error: () => undefined
+      });
+  }
+
+  private isValidContactName(value?: string | null): boolean {
+    const name = value?.trim();
+    return Boolean(name) && !name!.includes('@');
   }
 
   private resolveClientId(): string {
@@ -158,25 +212,49 @@ export class SolicitarAyudaModalComponent {
       });
   }
 
-  protected onSearchDistrict(text: string): void {
-    this.districtSearch.set(text);
-    const results = searchUbigeos(text);
-    this.filteredUbigeos.set(results.slice(0, 6));
-
-    const exactMatch = results.find(
-      (u) =>
-        u.district.toLowerCase() === text.trim().toLowerCase() ||
-        u.code === text.trim()
-    );
-    if (exactMatch) {
-      this.selectUbigeo(exactMatch);
+  protected onDistrictSelect(event: Event): void {
+    const code = (event.target as HTMLSelectElement).value;
+    const item = this.districts.find((district) => district.code === code);
+    if (item) {
+      this.selectUbigeo(item);
     }
   }
 
   protected selectUbigeo(item: UbigeoItem): void {
     this.selectedUbigeo.set(item);
-    this.districtSearch.set(item.district);
-    this.filteredUbigeos.set([]);
+    this.gpsLocation.set(null);
+    this.gpsStatus.set('idle');
+  }
+
+  protected clearGps(): void {
+    this.gpsLocation.set(null);
+    this.gpsStatus.set('idle');
+  }
+
+  protected gpsLabel(): string {
+    switch (this.gpsStatus()) {
+      case 'locating':
+        return 'Obteniendo tu ubicación...';
+      case 'ok':
+        return 'Ubicación GPS lista';
+      case 'error':
+        return 'No pudimos usar tu GPS';
+      default:
+        return 'Puedes usar tu GPS';
+    }
+  }
+
+  protected gpsIcon(): string {
+    switch (this.gpsStatus()) {
+      case 'locating':
+        return 'sync';
+      case 'ok':
+        return 'my_location';
+      case 'error':
+        return 'location_off';
+      default:
+        return 'location_searching';
+    }
   }
 
   protected toggleNeed(id: string): void {
@@ -192,27 +270,37 @@ export class SolicitarAyudaModalComponent {
     return this.selectedNeeds().includes(id);
   }
 
-  protected getGpsLocation(): void {
+  protected getGpsLocation(force = false): void {
     if (!navigator.geolocation) {
-      this.errorMessage.set('La geolocalización no es compatible con este navegador.');
+      this.gpsStatus.set('error');
       return;
     }
 
-    this.loading.set(true);
+    this.locating.set(true);
+    this.gpsStatus.set('locating');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        this.loading.set(false);
+        this.locating.set(false);
+        if (!force && this.selectedUbigeo()) {
+          this.gpsStatus.set('idle');
+          return;
+        }
+        this.gpsStatus.set('ok');
+        this.selectedUbigeo.set(null);
         this.gpsLocation.set({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude
         });
       },
       () => {
-        this.loading.set(false);
-        this.errorMessage.set('No se pudo obtener el GPS. Por favor indica tu distrito o referencia.');
-        setTimeout(() => this.errorMessage.set(null), 4000);
+        this.locating.set(false);
+        if (!force && this.selectedUbigeo()) {
+          this.gpsStatus.set('idle');
+          return;
+        }
+        this.gpsStatus.set('error');
       },
-      { timeout: 8000 }
+      { timeout: 8000, enableHighAccuracy: true }
     );
   }
 
@@ -224,14 +312,24 @@ export class SolicitarAyudaModalComponent {
       return;
     }
 
-    if (!this.contactName.trim() || !this.phone.trim()) {
-      this.errorMessage.set('Por favor ingresa tu nombre y un teléfono de contacto.');
+    if (!this.phone.trim()) {
+      this.errorMessage.set('Ingresa un teléfono o WhatsApp para que podamos contactarte.');
+      return;
+    }
+
+    if (this.selectedNeeds().length === 0) {
+      this.errorMessage.set('Selecciona al menos una necesidad.');
       return;
     }
 
     const ubigeo = this.selectedUbigeo();
     const gps = this.gpsLocation();
+    if (!gps && !ubigeo) {
+      this.errorMessage.set('Usa tu ubicación GPS o selecciona tu distrito.');
+      return;
+    }
 
+    const contactName = this.contactName.trim() || 'Solicitante';
     const latitude = gps?.lat ?? ubigeo?.latitude ?? -5.1945;
     const longitude = gps?.lng ?? ubigeo?.longitude ?? -80.6328;
 
@@ -242,17 +340,17 @@ export class SolicitarAyudaModalComponent {
       longitude,
       source: 'DAMNIFICADO',
       clientId: this.clientId,
-      contactName: this.contactName.trim(),
+      contactName,
       phone: this.phone.trim(),
-      ubigeo: ubigeo?.code || '200101',
-      district: ubigeo?.district || this.districtSearch() || 'Piura',
+      ubigeo: ubigeo?.code || '',
+      district: ubigeo?.district || 'Ubicación GPS',
       address: this.address.trim(),
       needs: this.selectedNeeds(),
       metadata: {
-        contactName: this.contactName.trim(),
+        contactName,
         phone: this.phone.trim(),
-        ubigeo: ubigeo?.code || '200101',
-        district: ubigeo?.district || this.districtSearch() || 'Piura',
+        ubigeo: ubigeo?.code || '',
+        district: ubigeo?.district || 'Ubicación GPS',
         address: this.address.trim(),
         needs: this.selectedNeeds(),
         gpsUsed: !!gps
