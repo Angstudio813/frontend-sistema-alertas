@@ -23,6 +23,6 @@ export class AlertCardComponent {
   protected getTelegramShareUrl(): string {
     const item = this.alert();
     const text = encodeURIComponent(`🚨 *ALERTA COER PIURA*: ${item.title}\n\n${item.description ?? ''}`);
-    return `https://t.me/share/url?url=https://pontealerta.pe&text=${text}`;
+    return `https://t.me/share/url?url=https://pontealerta.site&text=${text}`;
   }
 }

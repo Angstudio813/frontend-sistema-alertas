@@ -46,7 +46,12 @@ export class AuthService {
     }
     return this.http.post<AuthResponse>(this.url(API_ENDPOINTS.auth.login), credentials).pipe(
       tap((response) =>
-        this.session.setSession(response.accessToken, response.user, response.refreshToken)
+        this.session.setSession(
+          response.accessToken,
+          response.user,
+          response.refreshToken,
+          response.expiresIn
+        )
       )
     );
   }
@@ -68,7 +73,11 @@ export class AuthService {
       .pipe(
         tap((response) => {
           if (response.accessToken) {
-            this.session.updateTokens(response.accessToken, response.refreshToken);
+            this.session.updateTokens(
+              response.accessToken,
+              response.refreshToken,
+              response.expiresIn
+            );
           }
         })
       );
