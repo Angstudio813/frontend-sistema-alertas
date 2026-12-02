@@ -108,7 +108,9 @@
     @if (tab() === 'track') {
       <section class="card">
         <h2>Consultar ticket</h2>
-        <p class="muted">Ingresa el código que recibiste al crear la solicitud.</p>
+        <p class="muted">
+          Ingresa el código y el correo con el que creaste la solicitud para proteger tus datos.
+        </p>
         <form [formGroup]="trackForm" (ngSubmit)="track()" novalidate>
           <div class="two-col">
             <div class="field">
@@ -116,10 +118,18 @@
               <input id="code" type="text" formControlName="code" placeholder="TCK-20261102-0001" />
             </div>
             <div class="field">
-              <label for="trackEmail">Correo (opcional)</label>
-              <input id="trackEmail" type="email" formControlName="email" />
+              <label for="trackEmail">Correo del solicitante</label>
+              <input
+                id="trackEmail"
+                type="email"
+                formControlName="email"
+                placeholder="correo@ejemplo.com"
+              />
             </div>
           </div>
+          @if (trackForm.controls.email.touched && trackForm.controls.email.invalid) {
+            <p class="field-error">Ingresa el correo con el que registraste el ticket.</p>
+          }
           <button class="primary" type="submit" [disabled]="tracking() || trackForm.invalid">
             {{ tracking() ? 'Buscando...' : 'Consultar' }}
           </button>
@@ -141,6 +151,36 @@
               <div><dt>Creado</dt><dd>{{ formatDate(ticket.createdAt) }}</dd></div>
               <div><dt>SLA resolución</dt><dd>{{ formatDate(ticket.slaResolutionDue) }}</dd></div>
             </dl>
+            @if (ticket.comments?.length) {
+              <h4>Comentarios</h4>
+              <ul class="comments">
+                @for (comment of ticket.comments; track comment.id) {
+                  <li>
+                    <div class="comment-head">
+                      <strong>{{ comment.authorName }}</strong>
+                      <small>{{ formatDate(comment.createdAt) }}</small>
+                    </div>
+                    <p>{{ comment.body }}</p>
+                  </li>
+                }
+              </ul>
+            }
+
+            @if (session.isAuthenticated()) {
+              <form class="comment-form" [formGroup]="commentForm" (ngSubmit)="addTrackedComment(ticket)">
+                <textarea
+                  formControlName="body"
+                  rows="2"
+                  placeholder="Escribe una respuesta para el equipo de soporte..."
+                ></textarea>
+                <button type="submit" class="primary" [disabled]="savingComment() || commentForm.invalid">
+                  {{ savingComment() ? 'Enviando...' : 'Comentar' }}
+                </button>
+              </form>
+            } @else {
+              <p class="muted">Inicia sesión para responder o agregar información al ticket.</p>
+            }
+
             @if (ticket.history?.length) {
               <h4>Historial</h4>
               <ul class="timeline">

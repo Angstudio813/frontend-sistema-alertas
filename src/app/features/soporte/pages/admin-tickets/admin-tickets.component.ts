@@ -1,5 +1,5 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AdminNavComponent, BottomNavComponent, TopbarComponent } from '@shared/index';
 import { Ticket, TicketMetrics, TicketPriority, TicketStatus } from '../../models/ticket.model';
@@ -9,7 +9,7 @@ const NEXT_STATUSES: Partial<Record<TicketStatus, TicketStatus[]>> = {
   NEW: ['ASSIGNED', 'CANCELLED'],
   ASSIGNED: ['IN_PROGRESS', 'CANCELLED'],
   IN_PROGRESS: ['WAITING_USER', 'RESOLVED', 'CANCELLED'],
-  WAITING_USER: ['IN_PROGRESS', 'CANCELLED'],
+  WAITING_USER: ['IN_PROGRESS', 'RESOLVED', 'CANCELLED'],
   RESOLVED: ['CLOSED', 'IN_PROGRESS']
 };
 
@@ -35,6 +35,14 @@ export class AdminTicketsComponent {
     type: new FormControl(''),
     priority: new FormControl(''),
     search: new FormControl('')
+  });
+
+  protected readonly commentForm = new FormGroup({
+    body: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(2000)]
+    }),
+    isInternal: new FormControl(false, { nonNullable: true })
   });
 
   constructor() {
@@ -119,6 +127,40 @@ export class AdminTicketsComponent {
           this.saving.set(false);
           this.error.set('No se pudo actualizar la prioridad.');
         }
+      });
+  }
+
+  protected addComment(ticket: Ticket): void {
+    if (this.commentForm.invalid) {
+      this.commentForm.markAllAsTouched();
+      return;
+    }
+
+    const value = this.commentForm.getRawValue();
+    this.saving.set(true);
+    this.ticketsService
+      .addComment(ticket.id, value.body.trim(), value.isInternal)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.commentForm.reset({ body: '', isInternal: false });
+          this.refreshSelected(ticket.id);
+        },
+        error: () => {
+          this.saving.set(false);
+          this.error.set('No se pudo agregar el comentario.');
+        }
+      });
+  }
+
+  private refreshSelected(id: string): void {
+    this.ticketsService
+      .get(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (ticket) => this.selected.set(ticket),
+        error: () => undefined
       });
   }
 

@@ -132,6 +132,43 @@
           }
         </div>
 
+        <h3>Comentarios</h3>
+        @if (ticket.comments?.length) {
+          <ul class="comments">
+            @for (comment of ticket.comments; track comment.id) {
+              <li>
+                <div class="comment-head">
+                  <strong>{{ comment.authorName }}</strong>
+                  <small>{{ formatDate(comment.createdAt) }}</small>
+                  @if (comment.isInternal) {
+                    <span class="internal-tag">Interno</span>
+                  }
+                </div>
+                <p>{{ comment.body }}</p>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="muted">Sin comentarios todavía.</p>
+        }
+
+        <form class="comment-form" [formGroup]="commentForm" (ngSubmit)="addComment(ticket)">
+          <textarea
+            formControlName="body"
+            rows="2"
+            placeholder="Escribe una respuesta o una nota interna..."
+          ></textarea>
+          <div class="comment-actions">
+            <label class="internal-check">
+              <input type="checkbox" formControlName="isInternal" />
+              Nota interna
+            </label>
+            <button type="submit" class="primary" [disabled]="saving() || commentForm.invalid">
+              Comentar
+            </button>
+          </div>
+        </form>
+
         @if (ticket.history?.length) {
           <h3>Historial</h3>
           <ul class="timeline">

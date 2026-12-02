@@ -16,7 +16,7 @@ type SupportTab = 'new' | 'track' | 'mine';
 })
 export class SoporteComponent {
   private readonly ticketsService = inject(TicketsService);
-  private readonly session = inject(SessionService);
+  protected readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly tab = signal<SupportTab>('new');
@@ -24,6 +24,7 @@ export class SoporteComponent {
   protected readonly loadingCatalog = signal(true);
   protected readonly submitting = signal(false);
   protected readonly tracking = signal(false);
+  protected readonly savingComment = signal(false);
   protected readonly loadingMine = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly createdTicket = signal<Ticket | null>(null);
@@ -57,7 +58,17 @@ export class SoporteComponent {
 
   protected readonly trackForm = new FormGroup({
     code: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    email: new FormControl('', { nonNullable: true, validators: [Validators.email] })
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email]
+    })
+  });
+
+  protected readonly commentForm = new FormGroup({
+    body: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(2000)]
+    })
   });
 
   constructor() {
@@ -169,6 +180,34 @@ export class SoporteComponent {
           this.tracking.set(false);
           this.trackedTicket.set(null);
           this.error.set('No se encontró un ticket con ese código.');
+        }
+      });
+  }
+
+  protected addTrackedComment(ticket: Ticket): void {
+    if (!this.session.isAuthenticated()) {
+      this.error.set('Inicia sesión para comentar tu ticket.');
+      return;
+    }
+    if (this.commentForm.invalid) {
+      this.commentForm.markAllAsTouched();
+      return;
+    }
+
+    this.savingComment.set(true);
+    this.error.set(null);
+    this.ticketsService
+      .addComment(ticket.id, this.commentForm.controls.body.value.trim(), false)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.savingComment.set(false);
+          this.commentForm.reset({ body: '' });
+          this.track();
+        },
+        error: (err) => {
+          this.savingComment.set(false);
+          this.error.set(this.errorMessage(err, 'No se pudo agregar el comentario.'));
         }
       });
   }
