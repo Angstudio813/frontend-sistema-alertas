@@ -117,8 +117,8 @@
         <button
           type="button"
           class="filter-chip filter-chip--danger"
-          [class.filter-chip--active]="selectedKind() === 'danger'"
-          (click)="setFilter('danger')"
+          [class.filter-chip--active]="selectedKind() === 'roja'"
+          (click)="setFilter('roja')"
         >
           <span class="chip-dot danger"></span>
           <span>Peligro / Alerta Roja</span>
@@ -127,8 +127,8 @@
         <button
           type="button"
           class="filter-chip filter-chip--warning"
-          [class.filter-chip--active]="selectedKind() === 'warning'"
-          (click)="setFilter('warning')"
+          [class.filter-chip--active]="selectedKind() === 'precaucion'"
+          (click)="setFilter('precaucion')"
         >
           <span class="chip-dot warning"></span>
           <span>Precaución</span>
@@ -137,8 +137,8 @@
         <button
           type="button"
           class="filter-chip filter-chip--info"
-          [class.filter-chip--active]="selectedKind() === 'info'"
-          (click)="setFilter('info')"
+          [class.filter-chip--active]="selectedKind() === 'informacion'"
+          (click)="setFilter('informacion')"
         >
           <span class="chip-dot info"></span>
           <span>Informativo</span>

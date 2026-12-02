@@ -76,9 +76,21 @@ export class NetworkStatusService {
     const current = this.loadPendingRequests();
     if (current.length === 0) return;
 
+    const maxAgeMs = 6 * 60 * 60 * 1000;
+    const now = Date.now();
+    const fresh = current.filter((req) => {
+      const timestamp = Date.parse(req.timestamp);
+      return Number.isFinite(timestamp) && now - timestamp <= maxAgeMs;
+    });
+    if (fresh.length !== current.length) {
+      this.savePendingRequests(fresh);
+      this.pendingRequests.set(fresh);
+    }
+    if (fresh.length === 0) return;
+
     const endpoint = `${environment.apiBaseUrl}${API_ENDPOINTS.map.incidents}`;
 
-    current.forEach((req) => {
+    fresh.forEach((req) => {
       client.post(endpoint, req.payload).subscribe({
         next: () => {
           this.removePendingRequest(req.id);

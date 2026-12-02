@@ -37,23 +37,8 @@
     {
       "name": "coer-alerts-api",
       "urls": [
-        "http://localhost:3000/alerts**",
-        "http://localhost:3000/publications**",
-        "/alerts**",
-        "/publications**"
-      ],
-      "cacheConfig": {
-        "maxSize": 100,
-        "maxAge": "7d",
-        "timeout": "3s",
-        "strategy": "freshness"
-      }
-    },
-    {
-      "name": "incidents-api",
-      "urls": [
-        "http://localhost:3000/incidents**",
-        "/incidents**"
+        "https://api.pontealerta.site/alerts**",
+        "https://api.pontealerta.site/publications**"
       ],
       "cacheConfig": {
         "maxSize": 100,

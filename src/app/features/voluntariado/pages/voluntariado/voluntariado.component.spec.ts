@@ -3,6 +3,8 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { VoluntariadoComponent } from './voluntariado.component';
 import { AyudaService } from '../../services/ayuda.service';
+import { VolunteerService } from '../../../voluntario/services/volunteer.service';
+import { ZonesService } from '../../../../core/services/zones.service';
 import { StockItem, GoalItem } from '../../models/voluntariado.model';
 
 describe('VoluntariadoComponent', () => {
@@ -25,11 +27,29 @@ describe('VoluntariadoComponent', () => {
       registerVolunteer: () => of({ id: 'v1', createdAt: '2026-09-10', nombre: 'Test', dni: '12345678', habilidad: 'apoyo' })
     };
 
+    const volunteerServiceMock = {
+      getMe: () => of(null),
+      createProfile: () =>
+        of({
+          id: 'v1',
+          nombre: 'Test',
+          dni: '12345678',
+          habilidad: 'apoyo',
+          status: 'PENDING',
+          isCoordinator: false,
+          zoneId: null,
+          zone: null,
+          createdAt: '2026-09-10'
+        })
+    };
+
     await TestBed.configureTestingModule({
       imports: [VoluntariadoComponent],
       providers: [
         provideRouter([]),
-        { provide: AyudaService, useValue: ayudaServiceMock }
+        { provide: AyudaService, useValue: ayudaServiceMock },
+        { provide: VolunteerService, useValue: volunteerServiceMock },
+        { provide: ZonesService, useValue: { getActive: () => of([]) } }
       ]
     }).compileComponents();
   });

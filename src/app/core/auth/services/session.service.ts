@@ -4,6 +4,7 @@ import { UserProfile } from '../models/auth.models';
 const ACCESS_TOKEN_KEY = 'pontealerta_access_token';
 const REFRESH_TOKEN_KEY = 'pontealerta_refresh_token';
 const USER_KEY = 'pontealerta_user';
+const EXPIRY_KEY = 'pontealerta_token_expiry';
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
@@ -17,20 +18,41 @@ export class SessionService {
     return localStorage.getItem(REFRESH_TOKEN_KEY);
   }
 
-  setSession(accessToken: string, user: UserProfile, refreshToken?: string): void {
+  setSession(
+    accessToken: string,
+    user: UserProfile,
+    refreshToken?: string,
+    expiresIn?: number
+  ): void {
     localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
     if (refreshToken) {
       localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
     }
+    this.storeExpiry(accessToken, expiresIn);
     localStorage.setItem(USER_KEY, JSON.stringify(user));
     this.user.set(user);
   }
 
-  updateTokens(accessToken: string, refreshToken?: string): void {
+  updateTokens(accessToken: string, refreshToken?: string, expiresIn?: number): void {
     localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
     if (refreshToken) {
       localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
     }
+    this.storeExpiry(accessToken, expiresIn);
+  }
+
+  accessTokenExpiresAt(): number | null {
+    const stored = Number(localStorage.getItem(EXPIRY_KEY));
+    if (Number.isFinite(stored) && stored > 0) {
+      return stored;
+    }
+    const payload = this.tokenPayload();
+    return typeof payload?.exp === 'number' ? payload.exp * 1000 : null;
+  }
+
+  shouldRefreshAccessToken(marginMs = 60_000): boolean {
+    const expiresAt = this.accessTokenExpiresAt();
+    return expiresAt !== null && expiresAt - Date.now() <= marginMs;
   }
 
   updateUser(user: UserProfile): void {
@@ -42,6 +64,7 @@ export class SessionService {
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    localStorage.removeItem(EXPIRY_KEY);
     this.user.set(null);
   }
 
@@ -62,9 +85,20 @@ export class SessionService {
     return this.hasRole('VOLUNTEER');
   }
 
-  private tokenPayload(): { realm_access?: { roles?: string[] } } | null {
-    const token = this.accessToken;
-    if (!token) return null;
+  private storeExpiry(accessToken: string, expiresIn?: number): void {
+    if (typeof expiresIn === 'number' && expiresIn > 0) {
+      localStorage.setItem(EXPIRY_KEY, String(Date.now() + expiresIn * 1000));
+      return;
+    }
+    const payload = this.payloadOf(accessToken);
+    if (typeof payload?.exp === 'number') {
+      localStorage.setItem(EXPIRY_KEY, String(payload.exp * 1000));
+    } else {
+      localStorage.removeItem(EXPIRY_KEY);
+    }
+  }
+
+  private payloadOf(token: string): { exp?: number; realm_access?: { roles?: string[] } } | null {
     try {
       const payload = token.split('.')[1];
       const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
@@ -73,6 +107,12 @@ export class SessionService {
     } catch {
       return null;
     }
+  }
+
+  private tokenPayload(): { exp?: number; realm_access?: { roles?: string[] } } | null {
+    const token = this.accessToken;
+    if (!token) return null;
+    return this.payloadOf(token);
   }
 
   private readUser(): UserProfile | null {
