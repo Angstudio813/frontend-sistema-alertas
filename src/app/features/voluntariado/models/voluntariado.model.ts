@@ -2,6 +2,7 @@ export interface VolunteerRequest {
   nombre: string;
   dni: string;
   habilidad: string;
+  zoneId: string;
 }
 
 export interface VolunteerResponse extends VolunteerRequest {

@@ -31,7 +31,12 @@
         <li>
           <button type="button" (click)="selectResult(result)">
             <span class="material-symbols-outlined">location_on</span>
-            <span class="result-label">{{ result.label }}</span>
+            <span class="result-label">
+              <strong>{{ result.name }}</strong>
+              @if (result.label !== result.name) {
+                <small>{{ result.label }}</small>
+              }
+            </span>
           </button>
         </li>
       }

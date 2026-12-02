@@ -73,6 +73,9 @@ export interface Volunteer {
   email?: string | null;
   phone?: string | null;
   status: VolunteerStatus;
+  isCoordinator: boolean;
+  zoneId?: string | null;
+  zone?: { id: string; name: string } | null;
   createdAt: string;
 }
 

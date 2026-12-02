@@ -1,0 +1,272 @@
+<div class="page">
+  <app-topbar>
+    <span topbar-left class="brand">
+      <span class="material-symbols-outlined">volunteer_activism</span>
+      Panel de voluntario
+    </span>
+    @if (profile()?.zone; as zone) {
+      <span topbar-right class="zone-chip">
+        <span class="material-symbols-outlined">map</span>
+        {{ zone.name }}
+      </span>
+    }
+  </app-topbar>
+
+  <main class="main">
+    @if (loading()) {
+      <p class="state">Cargando tu panel de voluntario...</p>
+    }
+
+    @if (error()) {
+      <p class="alert" role="alert">{{ error() }}</p>
+    }
+    @if (success()) {
+      <p class="success" role="status">{{ success() }}</p>
+    }
+
+    @if (profile(); as volunteer) {
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Voluntario</p>
+          <h1>{{ volunteer.nombre }}</h1>
+          <p class="hero-sub">
+            Zona: <strong>{{ volunteer.zone?.name || 'Sin zona asignada' }}</strong>
+            @if (volunteer.isCoordinator) {
+              <span class="coordinator-chip">
+                <span class="material-symbols-outlined">verified</span>
+                Coordinador de zona
+              </span>
+            }
+          </p>
+        </div>
+        <span class="status-badge" [attr.data-status]="volunteer.status">
+          {{ statusLabel(volunteer.status) }}
+        </span>
+      </section>
+
+      @if (volunteer.status === 'PENDING') {
+        <section class="notice">
+          <span class="material-symbols-outlined">hourglass_top</span>
+          <div>
+            <strong>Tu solicitud está pendiente de aprobación.</strong>
+            <p>
+              Un administrador revisará tu perfil. Mientras tanto puedes consultar tu zona.
+              Vuelve a iniciar sesión luego de ser aprobado para habilitar todas las acciones.
+            </p>
+          </div>
+        </section>
+      }
+
+      @if (volunteer.status === 'REJECTED') {
+        <section class="notice notice--error">
+          <span class="material-symbols-outlined">cancel</span>
+          <div>
+            <strong>Tu solicitud fue rechazada.</strong>
+            <p>Contacta al equipo de soporte para revisar tu caso o vuelve a postularte.</p>
+          </div>
+        </section>
+      }
+
+      @if (volunteer.status === 'APPROVED') {
+        <section class="stats">
+          <article class="stat">
+            <span>Zona</span>
+            <strong>{{ volunteer.zone?.name || '—' }}</strong>
+          </article>
+          <article class="stat">
+            <span>Misiones activas</span>
+            <strong>{{ missions().length }}</strong>
+          </article>
+          <article class="stat">
+            <span>Mis postulaciones</span>
+            <strong>{{ applications().length }}</strong>
+          </article>
+          <article class="stat">
+            <span>Rol</span>
+            <strong>{{ volunteer.isCoordinator ? 'Coordinador' : 'Voluntario' }}</strong>
+          </article>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <div>
+              <h2>Misiones activas en tu zona</h2>
+              <p>Postúlate a las actividades abiertas por tu coordinador o el COER.</p>
+            </div>
+          </div>
+
+          <div class="mission-grid">
+            @for (mission of missions(); track mission.id) {
+              <article class="mission-card">
+                <div class="chips">
+                  <span class="badge" [attr.data-priority]="mission.priority">
+                    {{ priorityLabel(mission.priority) }}
+                  </span>
+                  <span class="badge" [attr.data-status]="mission.status">
+                    {{ missionStatusLabel(mission.status) }}
+                  </span>
+                </div>
+                <h3>{{ mission.title }}</h3>
+                <p>{{ mission.description }}</p>
+                <div class="mission-meta">
+                  <span><span class="material-symbols-outlined">event</span>{{ formatDate(mission.startsAt) }}</span>
+                  <span><span class="material-symbols-outlined">groups</span>{{ mission._count?.applications ?? 0 }} / {{ mission.slots }} cupos</span>
+                </div>
+                @if (applicationFor(mission.id); as application) {
+                  <span class="application-chip" [attr.data-status]="application.status">
+                    Postulación: {{ applicationLabel(application.status) }}
+                  </span>
+                } @else {
+                  <button type="button" class="primary" [disabled]="saving()" (click)="apply(mission)">
+                    <span class="material-symbols-outlined">pan_tool_alt</span>
+                    Postularme
+                  </button>
+                }
+              </article>
+            } @empty {
+              <p class="state">No hay misiones activas en tu zona por ahora.</p>
+            }
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <div>
+              <h2>Noticias de tu zona</h2>
+              <p>Avisos globales del COER y novedades de {{ volunteer.zone?.name || 'tu zona' }}.</p>
+            </div>
+            <button type="button" class="secondary" (click)="toggleProposalForm()">
+              <span class="material-symbols-outlined">add_comment</span>
+              {{ showProposalForm() ? 'Cerrar' : 'Proponer noticia' }}
+            </button>
+          </div>
+
+          @if (showProposalForm()) {
+            <form class="proposal-form" [formGroup]="proposalForm" (ngSubmit)="submitProposal()">
+              <label>Título<input formControlName="title" placeholder="Título de la noticia" /></label>
+              <label>Contenido<textarea formControlName="content" rows="3" placeholder="Describe la información que quieres proponer."></textarea></label>
+              <label>Severidad
+                <select formControlName="severity">
+                  <option value="RED">Roja</option>
+                  <option value="YELLOW">Precaución</option>
+                  <option value="GREEN">Informativa</option>
+                </select>
+              </label>
+              <div class="proposal-actions">
+                <button type="submit" class="primary" [disabled]="saving()">Enviar propuesta</button>
+              </div>
+            </form>
+          }
+
+          <div class="news-list">
+            @for (item of news(); track item.id) {
+              <article class="news-item">
+                <div class="chips">
+                  <span class="badge" [attr.data-severity]="item.severity">{{ severityLabel(item.severity) }}</span>
+                  <span class="zone-chip zone-chip--inline">{{ item.zone?.name || 'Global' }}</span>
+                </div>
+                <h3>{{ item.title }}</h3>
+                <p>{{ item.content }}</p>
+                <small>{{ formatDate(item.createdAt) }}</small>
+              </article>
+            } @empty {
+              <p class="state">No hay noticias publicadas para tu zona.</p>
+            }
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <div>
+              <h2>Mis propuestas</h2>
+              <p>Sigue el estado de las noticias que enviaste.</p>
+            </div>
+          </div>
+          <div class="news-list">
+            @for (item of myProposals(); track item.id) {
+              <article class="news-item">
+                <div class="chips">
+                  <span class="badge" [attr.data-severity]="item.severity">{{ severityLabel(item.severity) }}</span>
+                  <span class="badge" [attr.data-status]="item.status">{{ statusLabel(item.status || 'PENDING') }}</span>
+                </div>
+                <h3>{{ item.title }}</h3>
+                <p>{{ item.content }}</p>
+                @if (item.reviewNote) {
+                  <small>Observación: {{ item.reviewNote }}</small>
+                }
+              </article>
+            } @empty {
+              <p class="state">Aún no has propuesto noticias.</p>
+            }
+          </div>
+        </section>
+
+        @if (volunteer.isCoordinator) {
+          <section class="section moderator">
+            <div class="section-head">
+              <div>
+                <h2>Moderación de noticias de {{ volunteer.zone?.name }}</h2>
+                <p>Aprueba o rechaza las propuestas de los voluntarios de tu zona.</p>
+              </div>
+              <span class="count">{{ pendingProposals().length }}</span>
+            </div>
+            <div class="news-list">
+              @for (item of pendingProposals(); track item.id) {
+                <article class="news-item">
+                  <div class="chips">
+                    <span class="badge" [attr.data-severity]="item.severity">{{ severityLabel(item.severity) }}</span>
+                    <span class="zone-chip zone-chip--inline">{{ item.zone?.name || 'Global' }}</span>
+                  </div>
+                  <h3>{{ item.title }}</h3>
+                  <p>{{ item.content }}</p>
+                  <small>Propuesta por {{ item.proposedBy?.fullName || 'Voluntario' }} · {{ formatDate(item.createdAt) }}</small>
+                  <div class="moderation-actions">
+                    <button type="button" class="primary" (click)="approveProposal(item)">Aprobar</button>
+                    <button type="button" class="secondary danger" (click)="rejectProposal(item)">Rechazar</button>
+                  </div>
+                </article>
+              } @empty {
+                <p class="state">No hay propuestas pendientes en tu zona.</p>
+              }
+            </div>
+          </section>
+        }
+      }
+    } @else if (!loading()) {
+      <section class="onboarding">
+        <div class="onboarding-icon">
+          <span class="material-symbols-outlined">person_add</span>
+        </div>
+        <h1>Completa tu perfil de voluntario</h1>
+        <p>
+          Elige tu zona para que solo veas misiones y noticias de tu región. Un administrador
+          revisará y aprobará tu solicitud.
+        </p>
+
+        <form class="profile-form" [formGroup]="profileForm" (ngSubmit)="createProfile()">
+          <label>Zona / Región
+            <select formControlName="zoneId">
+              <option value="" disabled>Selecciona tu zona</option>
+              @for (zone of zones(); track zone.id) {
+                <option [value]="zone.id">{{ zone.name }}</option>
+              }
+            </select>
+          </label>
+          <label>DNI<input formControlName="dni" placeholder="12345678" maxlength="8" inputmode="numeric" /></label>
+          <label>Habilidad principal
+            <select formControlName="habilidad">
+              <option value="" disabled>Selecciona una opción</option>
+              <option value="medico">Atención médica primaria</option>
+              <option value="logistica">Logística y distribución</option>
+              <option value="rescate">Búsqueda y rescate</option>
+              <option value="apoyo">Apoyo general</option>
+            </select>
+          </label>
+          <button type="submit" class="primary" [disabled]="saving()">Enviar solicitud</button>
+        </form>
+      </section>
+    }
+  </main>
+
+  <app-bottom-nav />
+</div>

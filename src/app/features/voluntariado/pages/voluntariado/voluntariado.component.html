@@ -52,6 +52,12 @@
         <span>{{ error() }}</span>
       </div>
     }
+    @if (successMessage()) {
+      <div class="success-box" role="status">
+        <span class="material-symbols-outlined">check_circle</span>
+        <span>{{ successMessage() }}</span>
+      </div>
+    }
 
     <div class="bento-grid">
       <div class="bento-col-form">
@@ -59,6 +65,10 @@
           [submitState]="submitState()"
           (register)="onRegister($event)"
         />
+        <a class="panel-link" routerLink="/voluntario">
+          <span class="material-symbols-outlined">dashboard</span>
+          Ya soy voluntario: ir a mi panel
+        </a>
       </div>
 
       <div class="bento-col-resources">

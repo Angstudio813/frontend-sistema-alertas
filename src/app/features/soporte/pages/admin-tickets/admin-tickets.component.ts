@@ -1,7 +1,7 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TopbarComponent } from '@shared/index';
+import { AdminNavComponent, BottomNavComponent, TopbarComponent } from '@shared/index';
 import { Ticket, TicketMetrics, TicketPriority, TicketStatus } from '../../models/ticket.model';
 import { TicketsService } from '../../services/tickets.service';
 
@@ -15,7 +15,7 @@ const NEXT_STATUSES: Partial<Record<TicketStatus, TicketStatus[]>> = {
 
 @Component({
   selector: 'app-admin-tickets',
-  imports: [ReactiveFormsModule, TopbarComponent],
+  imports: [ReactiveFormsModule, TopbarComponent, AdminNavComponent, BottomNavComponent],
   templateUrl: './admin-tickets.component.html',
   styleUrl: './admin-tickets.component.css'
 })

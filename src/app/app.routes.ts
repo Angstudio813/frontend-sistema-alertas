@@ -1,7 +1,6 @@
 ﻿import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/guards/auth.guard';
 import { adminGuard } from './core/auth/guards/admin.guard';
-import { volunteerGuard } from './core/auth/guards/volunteer.guard';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'feed', pathMatch: 'full' },
@@ -78,8 +77,32 @@ export const routes: Routes = [
       )
   },
   {
+    path: 'admin/zonas',
+    canActivate: [adminGuard],
+    loadComponent: () =>
+      import('./features/admin/pages/admin-zones/admin-zones.component').then(
+        (m) => m.AdminZonesComponent
+      )
+  },
+  {
+    path: 'admin/misiones',
+    canActivate: [adminGuard],
+    loadComponent: () =>
+      import('./features/admin/pages/admin-missions/admin-missions.component').then(
+        (m) => m.AdminMissionsComponent
+      )
+  },
+  {
+    path: 'admin/noticias',
+    canActivate: [adminGuard],
+    loadComponent: () =>
+      import('./features/admin/pages/admin-news/admin-news.component').then(
+        (m) => m.AdminNewsComponent
+      )
+  },
+  {
     path: 'voluntario',
-    canActivate: [volunteerGuard],
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./features/voluntario/pages/voluntario-panel/voluntario-panel.component').then(
         (m) => m.VoluntarioPanelComponent

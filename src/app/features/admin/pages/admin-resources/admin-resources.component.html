@@ -7,6 +7,7 @@
   </app-topbar>
 
   <main class="main">
+    <app-admin-nav />
     <div class="head">
       <div>
         <h1>Recursos y mapa</h1>
@@ -242,23 +243,47 @@
         <div class="panel-head"><h2>Voluntarios</h2></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Nombre</th><th>DNI</th><th>Habilidad</th><th>Contacto</th><th>Estado</th><th></th></tr></thead>
+            <thead><tr><th>Nombre</th><th>Zona</th><th>DNI</th><th>Habilidad</th><th>Contacto</th><th>Estado</th><th></th></tr></thead>
             <tbody>
               @for (item of volunteers(); track item.id) {
                 <tr>
-                  <td>{{ item.nombre }}</td><td>{{ item.dni }}</td><td>{{ item.habilidad }}</td>
+                  <td>
+                    {{ item.nombre }}
+                    @if (item.isCoordinator) { <span class="badge" data-status="APPROVED">Coordinador</span> }
+                  </td>
+                  <td>
+                    <select
+                      class="zone-select"
+                      [value]="item.zoneId || ''"
+                      (change)="changeVolunteerZone(item, $any($event.target).value)"
+                    >
+                      <option value="" disabled>Asignar zona</option>
+                      @for (zone of volunteerZones(); track zone.id) {
+                        <option [value]="zone.id">{{ zone.name }}</option>
+                      }
+                    </select>
+                  </td>
+                  <td>{{ item.dni }}</td>
+                  <td>{{ item.habilidad }}</td>
                   <td>{{ item.phone || item.email || '—' }}</td>
                   <td><span class="badge" [attr.data-status]="item.status">{{ statusLabel(item.status) }}</span></td>
                   <td class="actions">
                     @if (item.status !== 'APPROVED') { <button type="button" class="link" (click)="setVolunteerStatus(item, 'APPROVED')">Aprobar</button> }
                     @if (item.status !== 'REJECTED') { <button type="button" class="link danger" (click)="setVolunteerStatus(item, 'REJECTED')">Rechazar</button> }
+                    @if (item.status === 'APPROVED') {
+                      <button type="button" class="link" (click)="toggleCoordinator(item)">
+                        {{ item.isCoordinator ? 'Quitar coordinador' : 'Hacer coordinador' }}
+                      </button>
+                    }
                   </td>
                 </tr>
-              } @empty { <tr><td colspan="6" class="state">Sin voluntarios registrados.</td></tr> }
+              } @empty { <tr><td colspan="7" class="state">Sin voluntarios registrados.</td></tr> }
             </tbody>
           </table>
         </div>
       </section>
     }
   </main>
+
+  <app-bottom-nav />
 </div>

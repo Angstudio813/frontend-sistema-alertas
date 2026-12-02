@@ -1,0 +1,91 @@
+<div class="page">
+  <app-topbar>
+    <span topbar-left class="topbar-brand">
+      <span class="material-symbols-outlined">map</span>
+      Zonas y regiones
+    </span>
+  </app-topbar>
+
+  <main class="main">
+    <app-admin-nav />
+
+    <div class="head">
+      <div>
+        <h1>Zonas de voluntariado</h1>
+        <p>Crea las zonas que agrupan voluntarios, misiones y noticias.</p>
+      </div>
+      <button type="button" class="secondary" (click)="load()" [disabled]="loading()">
+        <span class="material-symbols-outlined" [class.spin]="loading()">refresh</span>
+        Actualizar
+      </button>
+    </div>
+
+    @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
+    @if (success()) { <p class="success" role="status">{{ success() }}</p> }
+    @if (loading()) { <p class="state">Cargando zonas...</p> }
+
+    <section class="panel">
+      <div class="panel-head"><h2>Nueva zona</h2></div>
+      <form [formGroup]="form" (ngSubmit)="save()" class="form-grid">
+        <label>Nombre<input formControlName="name" placeholder="Ej. Piura" /></label>
+        <label>Código<input formControlName="code" placeholder="Ej. PIU-PIU" /></label>
+        <label class="span-2">Descripción<input formControlName="description" /></label>
+        <div class="form-actions">
+          <button type="submit" class="primary" [disabled]="saving()">
+            {{ editingId() ? 'Actualizar' : 'Crear zona' }}
+          </button>
+          @if (editingId()) {
+            <button type="button" class="secondary" (click)="reset()">Cancelar</button>
+          }
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Zona</th>
+              <th>Código</th>
+              <th>Voluntarios</th>
+              <th>Misiones</th>
+              <th>Estado</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (zone of zones(); track zone.id) {
+              <tr>
+                <td>
+                  <strong>{{ zone.name }}</strong>
+                  @if (zone.description) { <small>{{ zone.description }}</small> }
+                </td>
+                <td>{{ zone.code || '—' }}</td>
+                <td>{{ zone._count?.volunteers ?? 0 }}</td>
+                <td>{{ zone._count?.missions ?? 0 }}</td>
+                <td>
+                  <span class="badge" [attr.data-status]="zone.active ? 'ACTIVE' : 'INACTIVE'">
+                    {{ zone.active ? 'Activa' : 'Inactiva' }}
+                  </span>
+                </td>
+                <td class="actions">
+                  <button type="button" class="link" (click)="edit(zone)">Editar</button>
+                  @if (zone.active) {
+                    <button type="button" class="link danger" (click)="deactivate(zone)">
+                      Desactivar
+                    </button>
+                  } @else {
+                    <button type="button" class="link" (click)="activate(zone)">Reactivar</button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="state">Aún no hay zonas registradas.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <app-bottom-nav />
+</div>

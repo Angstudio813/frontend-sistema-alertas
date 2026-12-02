@@ -9,7 +9,7 @@
   background: var(--background);
   color: var(--on-surface);
   font-family: 'Inter', sans-serif;
-  padding-bottom: 32px;
+  padding-bottom: 96px;
 }
 
 .topbar-brand {
@@ -268,6 +268,17 @@ th {
 
 tr:last-child td {
   border-bottom: none;
+}
+
+.zone-select {
+  max-width: 140px;
+  padding: 5px 6px;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: 6px;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 11px;
 }
 
 .actions {

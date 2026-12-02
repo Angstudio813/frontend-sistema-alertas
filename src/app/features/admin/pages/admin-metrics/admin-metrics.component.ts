@@ -1,12 +1,12 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TopbarComponent } from '@shared/index';
+import { AdminNavComponent, BottomNavComponent, TopbarComponent } from '@shared/index';
 import { AdminService } from '../../services/admin.service';
 import { MetricsSummary } from '../../models/admin.models';
 
 @Component({
   selector: 'app-admin-metrics',
-  imports: [TopbarComponent],
+  imports: [TopbarComponent, AdminNavComponent, BottomNavComponent],
   templateUrl: './admin-metrics.component.html',
   styleUrl: './admin-metrics.component.css'
 })

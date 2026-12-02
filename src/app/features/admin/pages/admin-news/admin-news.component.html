@@ -1,0 +1,121 @@
+<div class="page">
+  <app-topbar>
+    <span topbar-left class="topbar-brand">
+      <span class="material-symbols-outlined">newspaper</span>
+      Noticias y avisos
+    </span>
+  </app-topbar>
+
+  <main class="main">
+    <app-admin-nav />
+
+    <div class="head">
+      <div>
+        <h1>Noticias por zona</h1>
+        <p>Publica avisos globales o por zona y aprueba las propuestas de los voluntarios.</p>
+      </div>
+      <button type="button" class="secondary" (click)="load()" [disabled]="loading()">
+        <span class="material-symbols-outlined" [class.spin]="loading()">refresh</span>
+        Actualizar
+      </button>
+    </div>
+
+    @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
+    @if (success()) { <p class="success" role="status">{{ success() }}</p> }
+    @if (loading()) { <p class="state">Cargando noticias...</p> }
+
+    <section class="panel">
+      <div class="panel-head"><h2>Nueva noticia</h2></div>
+      <form [formGroup]="form" (ngSubmit)="save()" class="form-grid">
+        <label class="span-2">Título<input formControlName="title" placeholder="Alerta preventiva por lluvias" /></label>
+        <label class="span-2">Contenido<textarea formControlName="content" rows="3" placeholder="Describe la noticia o el aviso para la comunidad."></textarea></label>
+        <label>Severidad
+          <select formControlName="severity">
+            @for (severity of severities; track severity) {
+              <option [value]="severity">{{ severityLabel(severity) }}</option>
+            }
+          </select>
+        </label>
+        <label>Zona
+          <select formControlName="zoneId">
+            <option value="">Global (todas las zonas)</option>
+            @for (zone of zones(); track zone.id) {
+              <option [value]="zone.id">{{ zone.name }}</option>
+            }
+          </select>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="primary" [disabled]="saving()">Publicar noticia</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Propuestas pendientes</h2>
+        <span class="count">{{ pending().length }}</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Título</th><th>Zona</th><th>Propuesta por</th><th>Severidad</th><th>Fecha</th><th></th></tr>
+          </thead>
+          <tbody>
+            @for (item of pending(); track item.id) {
+              <tr>
+                <td>
+                  <strong>{{ item.title }}</strong>
+                  <small>{{ item.content }}</small>
+                </td>
+                <td>{{ item.zone?.name || item.zoneName || 'Global' }}</td>
+                <td>{{ item.proposedBy?.fullName || '—' }}</td>
+                <td><span class="badge" [attr.data-severity]="item.severity">{{ severityLabel(item.severity) }}</span></td>
+                <td>{{ formatDate(item.createdAt) }}</td>
+                <td class="actions">
+                  <button type="button" class="link" (click)="approve(item)">Aprobar</button>
+                  <button type="button" class="link danger" (click)="reject(item)">Rechazar</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="state">No hay propuestas pendientes.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Noticias publicadas</h2>
+        <span class="count">{{ approved().length }}</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Título</th><th>Zona</th><th>Severidad</th><th>Fecha</th><th></th></tr>
+          </thead>
+          <tbody>
+            @for (item of approved(); track item.id) {
+              <tr>
+                <td>
+                  <strong>{{ item.title }}</strong>
+                  <small>{{ item.content }}</small>
+                </td>
+                <td>{{ item.zone?.name || item.zoneName || 'Global' }}</td>
+                <td><span class="badge" [attr.data-severity]="item.severity">{{ severityLabel(item.severity) }}</span></td>
+                <td>{{ formatDate(item.createdAt) }}</td>
+                <td class="actions">
+                  <button type="button" class="link danger" (click)="remove(item)">Eliminar</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="state">No hay noticias publicadas.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <app-bottom-nav />
+</div>

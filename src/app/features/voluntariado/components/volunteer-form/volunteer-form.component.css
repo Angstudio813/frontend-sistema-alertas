@@ -74,6 +74,18 @@ input::placeholder {
   color: #94a3b8;
 }
 
+.account-note {
+  margin: 0;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.account-note a {
+  color: var(--primary);
+  font-weight: 600;
+}
+
 .field-actions {
   margin-top: 10px;
 }

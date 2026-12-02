@@ -97,6 +97,16 @@ export class AdminService {
     });
   }
 
+  updateVolunteerCoordinator(id: string, isCoordinator: boolean): Observable<Volunteer> {
+    return this.http.patch<Volunteer>(this.url(API_ENDPOINTS.volunteers.coordinator(id)), {
+      isCoordinator
+    });
+  }
+
+  updateVolunteer(id: string, payload: Partial<Volunteer>): Observable<Volunteer> {
+    return this.http.patch<Volunteer>(this.url(API_ENDPOINTS.volunteers.detail(id)), payload);
+  }
+
   getIncidents(status?: string): Observable<Incident[]> {
     const query = status ? `?status=${status}` : '';
     return this.http.get<Incident[]>(this.url(`${API_ENDPOINTS.incidents.admin}${query}`));

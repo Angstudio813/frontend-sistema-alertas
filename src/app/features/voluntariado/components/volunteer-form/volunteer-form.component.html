@@ -16,6 +16,16 @@
     </div>
 
     <div class="field">
+      <label class="field-label" for="zoneId">Zona / Región</label>
+      <select id="zoneId" formControlName="zoneId">
+        <option value="" disabled selected>Seleccione su zona</option>
+        @for (zone of zones(); track zone.id) {
+          <option [value]="zone.id">{{ zone.name }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="field">
       <label class="field-label" for="habilidad">Habilidad / Disponibilidad</label>
       <select id="habilidad" formControlName="habilidad">
         <option value="" disabled selected>Seleccione una opción</option>
@@ -44,5 +54,10 @@
         {{ submitLabel() }}
       </button>
     </div>
+
+    <p class="account-note">
+      Para acceder al panel de voluntario necesitas una cuenta.
+      <a routerLink="/register">Regístrate aquí</a> con el mismo DNI.
+    </p>
   </form>
 </section>

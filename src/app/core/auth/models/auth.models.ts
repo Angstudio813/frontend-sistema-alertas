@@ -8,6 +8,17 @@ export interface RegisterRequest {
   email: string;
   phone?: string;
   password: string;
+  isVolunteer?: boolean;
+  volunteerZoneId?: string;
+  volunteerDni?: string;
+  volunteerSkill?: string;
+}
+
+export interface UserVolunteerSummary {
+  id: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  isCoordinator: boolean;
+  zone?: { id: string; name: string } | null;
 }
 
 export interface UserProfile {
@@ -18,6 +29,7 @@ export interface UserProfile {
   location?: string;
   joinDate?: string;
   avatar?: string;
+  volunteer?: UserVolunteerSummary | null;
 }
 
 export interface AuthResponse {

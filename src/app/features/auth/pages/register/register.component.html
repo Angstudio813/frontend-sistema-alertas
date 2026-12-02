@@ -67,6 +67,79 @@
           }
         </div>
 
+        <div class="volunteer-block">
+          <label class="policy-check">
+            <input type="checkbox" formControlName="isVolunteer" />
+            <span>Quiero registrarme como voluntario</span>
+          </label>
+
+          @if (isVolunteer()) {
+            <div class="volunteer-grid">
+              <div>
+                <label class="field-label" for="volunteerZoneId">Zona / Región</label>
+                <div class="input-wrap">
+                  <span class="input-icon">
+                    <span class="material-symbols-outlined">map</span>
+                  </span>
+                  <select id="volunteerZoneId" formControlName="volunteerZoneId">
+                    <option value="" disabled>Selecciona tu zona</option>
+                    @for (zone of zones(); track zone.id) {
+                      <option [value]="zone.id">{{ zone.name }}</option>
+                    }
+                  </select>
+                </div>
+                @if (registerForm.controls.volunteerZoneId.touched && registerForm.controls.volunteerZoneId.invalid) {
+                  <p class="field-error">Selecciona la zona donde vas a colaborar.</p>
+                }
+              </div>
+
+              <div>
+                <label class="field-label" for="volunteerDni">DNI</label>
+                <div class="input-wrap">
+                  <span class="input-icon">
+                    <span class="material-symbols-outlined">badge</span>
+                  </span>
+                  <input
+                    id="volunteerDni"
+                    type="tel"
+                    formControlName="volunteerDni"
+                    placeholder="12345678"
+                    inputmode="numeric"
+                    maxlength="8"
+                  />
+                </div>
+                @if (registerForm.controls.volunteerDni.touched && registerForm.controls.volunteerDni.invalid) {
+                  <p class="field-error">El DNI debe tener 8 dígitos.</p>
+                }
+              </div>
+
+              <div>
+                <label class="field-label" for="volunteerSkill">Habilidad principal</label>
+                <div class="input-wrap">
+                  <span class="input-icon">
+                    <span class="material-symbols-outlined">volunteer_activism</span>
+                  </span>
+                  <select id="volunteerSkill" formControlName="volunteerSkill">
+                    <option value="" disabled>Selecciona una opción</option>
+                    <option value="medico">Atención médica primaria</option>
+                    <option value="logistica">Logística y distribución</option>
+                    <option value="rescate">Búsqueda y rescate</option>
+                    <option value="apoyo">Apoyo general</option>
+                  </select>
+                </div>
+                @if (registerForm.controls.volunteerSkill.touched && registerForm.controls.volunteerSkill.invalid) {
+                  <p class="field-error">Selecciona tu habilidad principal.</p>
+                }
+              </div>
+
+              <p class="volunteer-note">
+                Tu solicitud quedará pendiente de aprobación. Mientras tanto podrás ingresar a
+                la vista de voluntario para ver tu zona y estado.
+              </p>
+            </div>
+          }
+        </div>
+
         <div>
           <label class="field-label" for="password">Contraseña</label>
           <div class="input-wrap">

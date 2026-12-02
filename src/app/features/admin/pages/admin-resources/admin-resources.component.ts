@@ -2,7 +2,15 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
-import { LocationPickerComponent, MapPoint, TopbarComponent } from '@shared/index';
+import {
+  AdminNavComponent,
+  BottomNavComponent,
+  LocationPickerComponent,
+  MapPoint,
+  TopbarComponent
+} from '@shared/index';
+import { Zone } from '@core/models/community.models';
+import { ZonesService } from '@core/services/zones.service';
 import {
   FloodZone,
   FloodZonePoint,
@@ -22,12 +30,13 @@ type AdminTab = 'inventory' | 'shelters' | 'roads' | 'zones' | 'volunteers' | 'i
 
 @Component({
   selector: 'app-admin-resources',
-  imports: [ReactiveFormsModule, TopbarComponent, LocationPickerComponent],
+  imports: [ReactiveFormsModule, TopbarComponent, LocationPickerComponent, AdminNavComponent, BottomNavComponent],
   templateUrl: './admin-resources.component.html',
   styleUrl: './admin-resources.component.css'
 })
 export class AdminResourcesComponent {
   private readonly adminService = inject(AdminService);
+  private readonly zonesService = inject(ZonesService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly tab = signal<AdminTab>('inventory');
@@ -42,6 +51,7 @@ export class AdminResourcesComponent {
   protected readonly zones = signal<FloodZone[]>([]);
   protected readonly volunteers = signal<Volunteer[]>([]);
   protected readonly incidents = signal<Incident[]>([]);
+  protected readonly volunteerZones = signal<Zone[]>([]);
 
   protected readonly editingInventoryId = signal<string | null>(null);
   protected readonly editingShelterId = signal<string | null>(null);
@@ -92,7 +102,10 @@ export class AdminResourcesComponent {
   });
 
   protected readonly zoneForm = new FormGroup({
-    name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    name: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(3), Validators.maxLength(120)]
+    }),
     lat: new FormControl(-5.21, {
       nonNullable: true,
       validators: [Validators.min(-90), Validators.max(90)]
@@ -127,7 +140,8 @@ export class AdminResourcesComponent {
       roads: this.adminService.getAllRoads(),
       zones: this.adminService.getFloodZones(),
       volunteers: this.adminService.getVolunteers(),
-      incidents: this.adminService.getIncidents()
+      incidents: this.adminService.getIncidents(),
+      volunteerZones: this.zonesService.getAll()
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -138,6 +152,7 @@ export class AdminResourcesComponent {
           this.zones.set(data.zones);
           this.volunteers.set(data.volunteers);
           this.incidents.set(data.incidents);
+          this.volunteerZones.set(data.volunteerZones);
           this.loading.set(false);
         },
         error: () => {
@@ -313,6 +328,7 @@ export class AdminResourcesComponent {
   protected saveZone(): void {
     if (this.zoneForm.invalid) {
       this.zoneForm.markAllAsTouched();
+      this.error.set('Revisa los datos de la zona: el nombre debe tener al menos 3 caracteres.');
       return;
     }
 
@@ -418,6 +434,39 @@ export class AdminResourcesComponent {
           this.loadAll();
         },
         error: () => this.error.set('No se pudo actualizar el voluntario.')
+      });
+  }
+
+  protected changeVolunteerZone(volunteer: Volunteer, zoneId: string): void {
+    if (!zoneId || zoneId === volunteer.zoneId) {
+      return;
+    }
+    this.adminService
+      .updateVolunteer(volunteer.id, { zoneId })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.showSuccess('Zona del voluntario actualizada');
+          this.loadAll();
+        },
+        error: () => this.error.set('No se pudo actualizar la zona del voluntario.')
+      });
+  }
+
+  protected toggleCoordinator(volunteer: Volunteer): void {
+    this.adminService
+      .updateVolunteerCoordinator(volunteer.id, !volunteer.isCoordinator)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.showSuccess(
+            volunteer.isCoordinator
+              ? 'Coordinador removido'
+              : 'Voluntario designado como coordinador'
+          );
+          this.loadAll();
+        },
+        error: () => this.error.set('No se pudo actualizar el coordinador.')
       });
   }
 

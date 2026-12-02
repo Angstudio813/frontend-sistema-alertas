@@ -179,6 +179,43 @@ input:focus {
   color: var(--error);
 }
 
+.volunteer-block {
+  padding: 14px;
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
+  border-radius: 8px;
+}
+
+.volunteer-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.volunteer-grid select {
+  width: 100%;
+  padding: 14px 16px 14px 48px;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: 6px;
+  color: var(--on-surface);
+  font: inherit;
+}
+
+.volunteer-grid select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgb(30 58 138 / 20%);
+}
+
+.volunteer-note {
+  margin: 0;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .password-checks {
   display: flex;
   flex-wrap: wrap;

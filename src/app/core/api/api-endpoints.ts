@@ -26,7 +26,35 @@
   volunteers: {
     register: '/volunteers',
     list: '/volunteers',
-    status: (id: string) => `/volunteers/${id}/status`
+    me: '/volunteers/me',
+    status: (id: string) => `/volunteers/${id}/status`,
+    detail: (id: string) => `/volunteers/${id}`,
+    coordinator: (id: string) => `/volunteers/${id}/coordinator`
+  },
+  zones: {
+    list: '/zones',
+    admin: '/zones/admin',
+    create: '/zones',
+    detail: (id: string) => `/zones/${id}`
+  },
+  missions: {
+    admin: '/missions/admin',
+    create: '/missions',
+    detail: (id: string) => `/missions/${id}`,
+    myZone: '/missions/my-zone',
+    myApplications: '/missions/my-applications',
+    apply: (id: string) => `/missions/${id}/apply`,
+    applications: (id: string) => `/missions/${id}/applications`,
+    reviewApplication: (id: string) => `/missions/applications/${id}`
+  },
+  publications: {
+    create: '/publications',
+    admin: '/publications/admin',
+    proposals: '/publications/proposals',
+    myProposals: '/publications/my-proposals',
+    myZone: '/publications/my-zone',
+    detail: (id: string) => `/publications/${id}`,
+    review: (id: string) => `/publications/${id}/review`
   },
   inventory: {
     list: '/inventory',

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import {
   AbstractControl,
   FormControl,
@@ -7,8 +7,11 @@ import {
   ValidationErrors,
   Validators
 } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '@core/auth/services/auth.service';
+import { Zone } from '@core/models/community.models';
+import { ZonesService } from '@core/services/zones.service';
 
 const PASSWORD_SPECIAL = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/;
 
@@ -28,12 +31,16 @@ function passwordMatch(control: AbstractControl): ValidationErrors | null {
 })
 export class RegisterComponent {
   private readonly authService = inject(AuthService);
+  private readonly zonesService = inject(ZonesService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly hidePassword = signal(true);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly policyModal = signal<'privacy' | 'sensitive' | null>(null);
+  protected readonly isVolunteer = signal(false);
+  protected readonly zones = signal<Zone[]>([]);
 
   protected readonly registerForm = new FormGroup(
     {
@@ -50,10 +57,31 @@ export class RegisterComponent {
       acceptPolicies: new FormControl(false, {
         nonNullable: true,
         validators: [Validators.requiredTrue]
-      })
+      }),
+      isVolunteer: new FormControl(false, { nonNullable: true }),
+      volunteerZoneId: new FormControl('', { nonNullable: true }),
+      volunteerDni: new FormControl('', { nonNullable: true }),
+      volunteerSkill: new FormControl('', { nonNullable: true })
     },
     { validators: passwordMatch }
   );
+
+  constructor() {
+    this.zonesService
+      .getActive()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (zones) => this.zones.set(zones),
+        error: () => undefined
+      });
+
+    this.registerForm.controls.isVolunteer.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => {
+        this.isVolunteer.set(value);
+        this.applyVolunteerValidators(value);
+      });
+  }
 
   protected get passwordValue(): string {
     return this.registerForm.controls.password.value ?? '';
@@ -90,6 +118,27 @@ export class RegisterComponent {
     this.policyModal.set(null);
   }
 
+  private applyVolunteerValidators(isVolunteer: boolean): void {
+    const zone = this.registerForm.controls.volunteerZoneId;
+    const dni = this.registerForm.controls.volunteerDni;
+    const skill = this.registerForm.controls.volunteerSkill;
+
+    if (isVolunteer) {
+      zone.setValidators([Validators.required]);
+      dni.setValidators([Validators.required, Validators.pattern(/^\d{8}$/)]);
+      skill.setValidators([Validators.required]);
+    } else {
+      zone.clearValidators();
+      dni.clearValidators();
+      skill.clearValidators();
+    }
+
+    zone.updateValueAndValidity({ emitEvent: false });
+    dni.updateValueAndValidity({ emitEvent: false });
+    skill.updateValueAndValidity({ emitEvent: false });
+    this.registerForm.updateValueAndValidity({ emitEvent: false });
+  }
+
   protected onSubmit(): void {
     if (this.registerForm.invalid) {
       this.registerForm.markAllAsTouched();
@@ -99,14 +148,27 @@ export class RegisterComponent {
     this.loading.set(true);
     this.error.set(null);
 
-    const { fullName, email, phone, password } = this.registerForm.getRawValue();
+    const {
+      fullName,
+      email,
+      phone,
+      password,
+      isVolunteer,
+      volunteerZoneId,
+      volunteerDni,
+      volunteerSkill
+    } = this.registerForm.getRawValue();
 
     this.authService
       .register({
         fullName: fullName ?? '',
         email: (email ?? '').trim().toLowerCase(),
         phone: phone || undefined,
-        password: password ?? ''
+        password: password ?? '',
+        isVolunteer,
+        volunteerZoneId: isVolunteer ? volunteerZoneId : undefined,
+        volunteerDni: isVolunteer ? volunteerDni : undefined,
+        volunteerSkill: isVolunteer ? volunteerSkill : undefined
       })
       .subscribe({
         next: () => {

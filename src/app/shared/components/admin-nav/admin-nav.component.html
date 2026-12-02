@@ -1,0 +1,13 @@
+<nav class="admin-nav" aria-label="Secciones de administración">
+  @for (item of items; track item.route) {
+    <a
+      class="admin-tag"
+      [routerLink]="item.route"
+      routerLinkActive="admin-tag--active"
+      [routerLinkActiveOptions]="{ exact: true }"
+    >
+      <span class="material-symbols-outlined">{{ item.icon }}</span>
+      <span>{{ item.label }}</span>
+    </a>
+  }
+</nav>

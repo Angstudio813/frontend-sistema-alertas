@@ -38,10 +38,13 @@ export class PerfilComponent {
       ? [
           { icon: 'confirmation_number', label: 'Bandeja de tickets', action: 'admin-tickets' },
           { icon: 'monitoring', label: 'Métricas del sistema', action: 'admin-metrics' },
-          { icon: 'inventory_2', label: 'Control de ayuda humanitaria', action: 'admin-resources' }
+          { icon: 'inventory_2', label: 'Control de ayuda humanitaria', action: 'admin-resources' },
+          { icon: 'map', label: 'Zonas de voluntariado', action: 'admin-zones' },
+          { icon: 'assignment', label: 'Misiones de voluntariado', action: 'admin-missions' },
+          { icon: 'newspaper', label: 'Noticias y avisos', action: 'admin-news' }
         ]
       : []),
-    ...(this.session.isVolunteer()
+    ...(this.session.isVolunteer() || this.session.user()?.volunteer
       ? [{ icon: 'volunteer_activism', label: 'Panel de voluntario', action: 'volunteer-panel' }]
       : []),
     { icon: 'edit', label: 'Editar Perfil', action: 'edit' },
@@ -90,6 +93,15 @@ export class PerfilComponent {
         break;
       case 'admin-resources':
         void this.router.navigate(['/admin/recursos']);
+        break;
+      case 'admin-zones':
+        void this.router.navigate(['/admin/zonas']);
+        break;
+      case 'admin-missions':
+        void this.router.navigate(['/admin/misiones']);
+        break;
+      case 'admin-news':
+        void this.router.navigate(['/admin/noticias']);
         break;
       case 'volunteer-panel':
         void this.router.navigate(['/voluntario']);

@@ -1,7 +1,10 @@
 ﻿import { Component, DestroyRef, ViewChild, inject, signal } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { TopbarComponent, BottomNavComponent } from '@shared/index';
+import { SessionService } from '@core/auth/services/session.service';
+import { VolunteerService } from '../../../voluntario/services/volunteer.service';
 import { AyudaService } from '../../services/ayuda.service';
 import { GoalItem, StockItem, VolunteerRequest } from '../../models/voluntariado.model';
 import { VolunteerFormComponent, SubmitState } from '../../components/volunteer-form/volunteer-form.component';
@@ -12,6 +15,7 @@ import { SolicitarAyudaModalComponent } from '../../components/solicitar-ayuda/s
 @Component({
   selector: 'app-voluntariado',
   imports: [
+    RouterLink,
     TopbarComponent,
     BottomNavComponent,
     VolunteerFormComponent,
@@ -24,12 +28,15 @@ import { SolicitarAyudaModalComponent } from '../../components/solicitar-ayuda/s
 })
 export class VoluntariadoComponent {
   private readonly ayudaService = inject(AyudaService);
+  private readonly volunteerService = inject(VolunteerService);
+  private readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
 
   @ViewChild(VolunteerFormComponent)
   private readonly volunteerFormComponent?: VolunteerFormComponent;
 
   protected readonly submitState = signal<SubmitState>('idle');
+  protected readonly successMessage = signal<string | null>(null);
   protected readonly refreshing = signal(false);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -46,15 +53,33 @@ export class VoluntariadoComponent {
 
   protected onRegister(request: VolunteerRequest): void {
     this.submitState.set('processing');
-    this.ayudaService.registerVolunteer(request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const registration: Observable<unknown> = this.session.isAuthenticated()
+      ? this.volunteerService.createProfile({
+          dni: request.dni,
+          habilidad: request.habilidad,
+          zoneId: request.zoneId
+        })
+      : this.ayudaService.registerVolunteer(request);
+
+    registration.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.submitState.set('done');
         this.volunteerFormComponent?.reset();
-        setTimeout(() => this.submitState.set('idle'), 4000);
+        this.successMessage.set(
+          this.session.isAuthenticated()
+            ? 'Solicitud vinculada a tu cuenta. Revisa tu panel de voluntario.'
+            : 'Solicitud registrada. Crea tu cuenta con el mismo DNI para acceder al panel.'
+        );
+        setTimeout(() => this.submitState.set('idle'), 5000);
       },
-      error: () => {
+      error: (err: unknown) => {
         this.submitState.set('idle');
-        this.error.set('No se pudo registrar el voluntario.');
+        const detail = (err as { error?: { message?: string | string[] } })?.error?.message;
+        this.error.set(
+          Array.isArray(detail)
+            ? detail.join('. ')
+            : detail || 'No se pudo registrar el voluntario.'
+        );
       }
     });
   }

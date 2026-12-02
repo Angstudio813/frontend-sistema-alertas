@@ -23,11 +23,16 @@ export type LocationPickerMode = 'point' | 'circle' | 'polygon';
 
 interface PlaceResult extends MapPoint {
   label: string;
+  name: string;
 }
 
 interface GeocodingFeature {
   geometry: { coordinates: number[] };
-  properties: {
+  place_name?: string;
+  place_name_es?: string;
+  text?: string;
+  text_es?: string;
+  properties?: {
     place_name?: string;
     name?: string;
     text?: string;
@@ -86,6 +91,7 @@ export class LocationPickerComponent {
   private polygonValue: MapPoint[] = [];
 
   private searchTimer?: ReturnType<typeof setTimeout>;
+  private reverseGeocodeRequest = 0;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -448,7 +454,7 @@ export class LocationPickerComponent {
           return;
         }
         const position = this.centerMarker.getLngLat();
-        this.setCenter({ lat: position.lat, lng: position.lng }, false);
+        this.setCenter({ lat: position.lat, lng: position.lng }, false, true);
       });
       return;
     }
@@ -555,10 +561,10 @@ export class LocationPickerComponent {
       return;
     }
 
-    this.setCenter(point, false);
+    this.setCenter(point, false, true);
   }
 
-  private setCenter(point: MapPoint, fly: boolean): void {
+  private setCenter(point: MapPoint, fly: boolean, resolveAddress = false): void {
     this.center = point;
     if (this.map) {
       this.syncCenterMarker(this.mode());
@@ -569,6 +575,10 @@ export class LocationPickerComponent {
       this.flyTo(point);
     }
     this.positionChange.emit(point);
+
+    if (resolveAddress && this.mode() === 'point') {
+      void this.reverseGeocode(point);
+    }
   }
 
   private addPolygonPoint(point: MapPoint): void {
@@ -663,15 +673,16 @@ export class LocationPickerComponent {
       const results: PlaceResult[] = (data.features ?? [])
         .map((feature) => {
           const [lng, lat] = feature.geometry.coordinates;
-          return {
-            label:
-              feature.properties.place_name ??
-              feature.properties.name ??
-              feature.properties.text ??
-              'Resultado',
-            lat,
-            lng
-          };
+          const label = this.featureLabel(feature) ?? 'Resultado';
+          const name =
+            feature.text_es ??
+            feature.text ??
+            feature.place_name_es ??
+            feature.place_name ??
+            feature.properties?.name ??
+            feature.properties?.text ??
+            label;
+          return { label, name, lat, lng };
         })
         .filter((result) => this.isValid(result.lat, result.lng));
 
@@ -738,6 +749,8 @@ export class LocationPickerComponent {
   }
 
   private async reverseGeocode(point: MapPoint): Promise<void> {
+    const requestId = ++this.reverseGeocodeRequest;
+
     try {
       const url =
         `https://api.maptiler.com/geocoding/${point.lng},${point.lat}.json` +
@@ -747,13 +760,36 @@ export class LocationPickerComponent {
         return;
       }
       const data = (await response.json()) as { features?: GeocodingFeature[] };
-      const label = data.features?.[0]?.properties.place_name;
+
+      if (requestId !== this.reverseGeocodeRequest) {
+        return;
+      }
+
+      const label = this.featureLabel(data.features?.[0]);
       if (label) {
+        this.searchQuery.set(label);
         this.placeSelected.emit(label);
       }
     } catch {
       // La dirección es opcional: si falla se conserva la que escribió el usuario.
     }
+  }
+
+  private featureLabel(feature?: GeocodingFeature): string | null {
+    if (!feature) {
+      return null;
+    }
+
+    return (
+      feature.place_name_es ??
+      feature.place_name ??
+      feature.text_es ??
+      feature.text ??
+      feature.properties?.place_name ??
+      feature.properties?.name ??
+      feature.properties?.text ??
+      null
+    );
   }
 
   /* --------------------------------- Radio ------------------------------------- */

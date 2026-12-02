@@ -1,0 +1,156 @@
+<div class="page">
+  <app-topbar>
+    <span topbar-left class="topbar-brand">
+      <span class="material-symbols-outlined">assignment</span>
+      Misiones por zona
+    </span>
+  </app-topbar>
+
+  <main class="main">
+    <app-admin-nav />
+
+    <div class="head">
+      <div>
+        <h1>Misiones de voluntariado</h1>
+        <p>Crea misiones para una zona y revisa las postulaciones de los voluntarios.</p>
+      </div>
+      <button type="button" class="secondary" (click)="load()" [disabled]="loading()">
+        <span class="material-symbols-outlined" [class.spin]="loading()">refresh</span>
+        Actualizar
+      </button>
+    </div>
+
+    @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
+    @if (success()) { <p class="success" role="status">{{ success() }}</p> }
+    @if (loading()) { <p class="state">Cargando misiones...</p> }
+
+    <section class="panel">
+      <div class="panel-head"><h2>{{ editingId() ? 'Editar misión' : 'Nueva misión' }}</h2></div>
+      <form [formGroup]="form" (ngSubmit)="save()" class="form-grid">
+        <label class="span-2">Título<input formControlName="title" placeholder="Jornada de entrega de agua" /></label>
+        <label class="span-2">Descripción<textarea formControlName="description" rows="3" placeholder="Describe la actividad, punto de encuentro y recomendaciones."></textarea></label>
+        <label>Zona
+          <select formControlName="zoneId">
+            <option value="" disabled>Selecciona una zona</option>
+            @for (zone of zones(); track zone.id) {
+              <option [value]="zone.id">{{ zone.name }}</option>
+            }
+          </select>
+        </label>
+        <label>Prioridad
+          <select formControlName="priority">
+            @for (priority of priorities; track priority) {
+              <option [value]="priority">{{ priorityLabel(priority) }}</option>
+            }
+          </select>
+        </label>
+        <label>Estado
+          <select formControlName="status">
+            @for (status of statuses; track status) {
+              <option [value]="status">{{ statusLabel(status) }}</option>
+            }
+          </select>
+        </label>
+        <label>Cupos<input type="number" formControlName="slots" min="1" /></label>
+        <label>Inicio<input type="datetime-local" formControlName="startsAt" /></label>
+        <label>Fin<input type="datetime-local" formControlName="endsAt" /></label>
+        <div class="form-actions">
+          <button type="submit" class="primary" [disabled]="saving()">
+            {{ editingId() ? 'Actualizar' : 'Crear misión' }}
+          </button>
+          @if (editingId()) {
+            <button type="button" class="secondary" (click)="reset()">Cancelar</button>
+          }
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Misión</th>
+              <th>Zona</th>
+              <th>Prioridad</th>
+              <th>Estado</th>
+              <th>Cupos</th>
+              <th>Inicio</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (mission of missions(); track mission.id) {
+              <tr>
+                <td>
+                  <strong>{{ mission.title }}</strong>
+                  <small>{{ mission.description }}</small>
+                </td>
+                <td>{{ mission.zone.name }}</td>
+                <td><span class="badge" [attr.data-priority]="mission.priority">{{ priorityLabel(mission.priority) }}</span></td>
+                <td><span class="badge" [attr.data-status]="mission.status">{{ statusLabel(mission.status) }}</span></td>
+                <td>{{ mission._count?.applications ?? 0 }} / {{ mission.slots }}</td>
+                <td>{{ formatDate(mission.startsAt) }}</td>
+                <td class="actions">
+                  <button type="button" class="link" (click)="openApplications(mission)">Postulaciones</button>
+                  <button type="button" class="link" (click)="edit(mission)">Editar</button>
+                  <button type="button" class="link danger" (click)="remove(mission)">Eliminar</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="state">Aún no hay misiones registradas.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (selectedMission(); as mission) {
+      <section class="panel applications-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Postulaciones · {{ mission.title }}</h2>
+            <p class="panel-hint">{{ mission.zone.name }} · {{ mission.slots }} cupo(s)</p>
+          </div>
+          <button type="button" class="secondary" (click)="closeApplications()">Cerrar</button>
+        </div>
+
+        @if (loadingApplications()) {
+          <p class="state">Cargando postulaciones...</p>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Voluntario</th><th>DNI</th><th>Habilidad</th><th>Estado</th><th></th></tr>
+              </thead>
+              <tbody>
+                @for (application of applications(); track application.id) {
+                  <tr>
+                    <td>{{ application.volunteer?.nombre || '—' }}</td>
+                    <td>{{ application.volunteer?.dni || '—' }}</td>
+                    <td>{{ application.volunteer?.habilidad || '—' }}</td>
+                    <td>
+                      <span class="badge" [attr.data-status]="application.status">
+                        {{ applicationLabel(application.status) }}
+                      </span>
+                    </td>
+                    <td class="actions">
+                      @if (application.status !== 'APPROVED') {
+                        <button type="button" class="link" (click)="review(application, 'APPROVED')">Aprobar</button>
+                      }
+                      @if (application.status !== 'REJECTED') {
+                        <button type="button" class="link danger" (click)="review(application, 'REJECTED')">Rechazar</button>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="5" class="state">Sin postulaciones todavía.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+  </main>
+
+  <app-bottom-nav />
+</div>
