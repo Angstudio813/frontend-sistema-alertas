@@ -42,3 +42,8 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 opencode.json
+
+# Local environment files (keep .env.example tracked)
+.env
+.env.*
+!.env.example
