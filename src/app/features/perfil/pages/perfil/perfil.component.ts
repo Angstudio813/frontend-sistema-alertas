@@ -44,7 +44,7 @@ export class PerfilComponent {
           { icon: 'newspaper', label: 'Noticias y avisos', action: 'admin-news' }
         ]
       : []),
-    ...(this.session.isVolunteer() || this.session.user()?.volunteer
+    ...(this.session.isVolunteer()
       ? [{ icon: 'volunteer_activism', label: 'Panel de voluntario', action: 'volunteer-panel' }]
       : []),
     { icon: 'edit', label: 'Editar Perfil', action: 'edit' },

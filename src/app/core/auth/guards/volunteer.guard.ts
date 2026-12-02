@@ -11,7 +11,7 @@ export const volunteerGuard: CanActivateFn = () => {
   }
 
   if (!session.isVolunteer() && !session.isAdmin()) {
-    return router.createUrlTree(['/perfil']);
+    return router.createUrlTree(['/voluntariado']);
   }
 
   return true;

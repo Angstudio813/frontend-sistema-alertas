@@ -59,16 +59,62 @@
       </div>
     }
 
+    @if (myVolunteer(); as volunteer) {
+      <div class="volunteer-status" [attr.data-status]="volunteer.status">
+        <span class="material-symbols-outlined">
+          @if (volunteer.status === 'APPROVED') {
+            verified
+          } @else if (volunteer.status === 'REJECTED') {
+            cancel
+          } @else {
+            hourglass_top
+          }
+        </span>
+        <div>
+          <strong>
+            @if (volunteer.status === 'APPROVED') {
+              Solicitud aprobada
+            } @else if (volunteer.status === 'REJECTED') {
+              Solicitud rechazada
+            } @else {
+              Solicitud pendiente de aprobación
+            }
+          </strong>
+          <p>
+            @if (volunteer.status === 'APPROVED') {
+              Ya eres voluntario de {{ volunteer.zone?.name || 'tu zona' }}.
+              @if (session.isVolunteer()) {
+                Ya puedes entrar a tu panel.
+              } @else {
+                Cierra sesión y vuelve a entrar para habilitar el panel.
+              }
+            } @else if (volunteer.status === 'REJECTED') {
+              Contacta a soporte para revisar tu caso.
+            } @else {
+              Un administrador revisará tu perfil. Te avisaremos cuando sea aprobado.
+            }
+          </p>
+        </div>
+        @if (volunteer.status === 'APPROVED' && session.isVolunteer()) {
+          <a class="panel-link" routerLink="/voluntario">Ir a mi panel</a>
+        }
+      </div>
+    }
+
     <div class="bento-grid">
       <div class="bento-col-form">
-        <app-volunteer-form
-          [submitState]="submitState()"
-          (register)="onRegister($event)"
-        />
-        <a class="panel-link" routerLink="/voluntario">
-          <span class="material-symbols-outlined">dashboard</span>
-          Ya soy voluntario: ir a mi panel
-        </a>
+        @if (!myVolunteer()) {
+          <app-volunteer-form
+            [submitState]="submitState()"
+            (register)="onRegister($event)"
+          />
+        }
+        @if (session.isVolunteer() && !myVolunteer()) {
+          <a class="panel-link" routerLink="/voluntario">
+            <span class="material-symbols-outlined">dashboard</span>
+            Ya soy voluntario: ir a mi panel
+          </a>
+        }
       </div>
 
       <div class="bento-col-resources">

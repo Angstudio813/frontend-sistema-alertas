@@ -1,6 +1,7 @@
 ﻿import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/guards/auth.guard';
 import { adminGuard } from './core/auth/guards/admin.guard';
+import { volunteerGuard } from './core/auth/guards/volunteer.guard';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'feed', pathMatch: 'full' },
@@ -102,7 +103,7 @@ export const routes: Routes = [
   },
   {
     path: 'voluntario',
-    canActivate: [authGuard],
+    canActivate: [volunteerGuard],
     loadComponent: () =>
       import('./features/voluntario/pages/voluntario-panel/voluntario-panel.component').then(
         (m) => m.VoluntarioPanelComponent

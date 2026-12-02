@@ -3,6 +3,7 @@ import { forkJoin, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TopbarComponent, BottomNavComponent } from '@shared/index';
+import { MyVolunteer } from '@core/models/community.models';
 import { SessionService } from '@core/auth/services/session.service';
 import { VolunteerService } from '../../../voluntario/services/volunteer.service';
 import { AyudaService } from '../../services/ayuda.service';
@@ -29,7 +30,7 @@ import { SolicitarAyudaModalComponent } from '../../components/solicitar-ayuda/s
 export class VoluntariadoComponent {
   private readonly ayudaService = inject(AyudaService);
   private readonly volunteerService = inject(VolunteerService);
-  private readonly session = inject(SessionService);
+  protected readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
 
   @ViewChild(VolunteerFormComponent)
@@ -37,6 +38,7 @@ export class VoluntariadoComponent {
 
   protected readonly submitState = signal<SubmitState>('idle');
   protected readonly successMessage = signal<string | null>(null);
+  protected readonly myVolunteer = signal<MyVolunteer | null>(null);
   protected readonly refreshing = signal(false);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -49,6 +51,9 @@ export class VoluntariadoComponent {
 
   constructor() {
     this.loadData();
+    if (this.session.isAuthenticated()) {
+      this.refreshMyVolunteer();
+    }
   }
 
   protected onRegister(request: VolunteerRequest): void {
@@ -67,9 +72,10 @@ export class VoluntariadoComponent {
         this.volunteerFormComponent?.reset();
         this.successMessage.set(
           this.session.isAuthenticated()
-            ? 'Solicitud vinculada a tu cuenta. Revisa tu panel de voluntario.'
+            ? 'Solicitud vinculada a tu cuenta. Queda pendiente de aprobación.'
             : 'Solicitud registrada. Crea tu cuenta con el mismo DNI para acceder al panel.'
         );
+        this.refreshMyVolunteer();
         setTimeout(() => this.submitState.set('idle'), 5000);
       },
       error: (err: unknown) => {
@@ -82,6 +88,16 @@ export class VoluntariadoComponent {
         );
       }
     });
+  }
+
+  private refreshMyVolunteer(): void {
+    this.volunteerService
+      .getMe()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (volunteer) => this.myVolunteer.set(volunteer),
+        error: () => undefined
+      });
   }
 
   protected onRefreshStock(): void {

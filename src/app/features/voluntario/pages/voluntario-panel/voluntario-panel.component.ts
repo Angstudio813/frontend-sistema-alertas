@@ -2,6 +2,7 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { BottomNavComponent, TopbarComponent } from '@shared/index';
 import {
   Mission,
@@ -9,21 +10,18 @@ import {
   MissionPriority,
   MissionStatus,
   MyVolunteer,
-  NewsPublication,
-  Zone
+  NewsPublication
 } from '@core/models/community.models';
-import { ZonesService } from '@core/services/zones.service';
 import { VolunteerService } from '../../services/volunteer.service';
 
 @Component({
   selector: 'app-voluntario-panel',
-  imports: [ReactiveFormsModule, TopbarComponent, BottomNavComponent],
+  imports: [ReactiveFormsModule, RouterLink, TopbarComponent, BottomNavComponent],
   templateUrl: './voluntario-panel.component.html',
   styleUrl: './voluntario-panel.component.css'
 })
 export class VoluntarioPanelComponent {
   private readonly volunteerService = inject(VolunteerService);
-  private readonly zonesService = inject(ZonesService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly loading = signal(true);
@@ -32,22 +30,12 @@ export class VoluntarioPanelComponent {
   protected readonly success = signal<string | null>(null);
 
   protected readonly profile = signal<MyVolunteer | null>(null);
-  protected readonly zones = signal<Zone[]>([]);
   protected readonly missions = signal<Mission[]>([]);
   protected readonly applications = signal<MissionApplication[]>([]);
   protected readonly news = signal<NewsPublication[]>([]);
   protected readonly myProposals = signal<NewsPublication[]>([]);
   protected readonly pendingProposals = signal<NewsPublication[]>([]);
   protected readonly showProposalForm = signal(false);
-
-  protected readonly profileForm = new FormGroup({
-    dni: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.pattern(/^\d{8}$/)]
-    }),
-    habilidad: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    zoneId: new FormControl('', { nonNullable: true, validators: [Validators.required] })
-  });
 
   protected readonly proposalForm = new FormGroup({
     title: new FormControl('', {
@@ -62,14 +50,6 @@ export class VoluntarioPanelComponent {
   });
 
   constructor() {
-    this.zonesService
-      .getActive()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (zones) => this.zones.set(zones),
-        error: () => undefined
-      });
-
     this.load();
   }
 
@@ -133,36 +113,6 @@ export class VoluntarioPanelComponent {
       .subscribe({
         next: (proposals) => this.pendingProposals.set(proposals),
         error: () => undefined
-      });
-  }
-
-  protected createProfile(): void {
-    if (this.profileForm.invalid) {
-      this.profileForm.markAllAsTouched();
-      return;
-    }
-
-    const value = this.profileForm.getRawValue();
-    this.saving.set(true);
-    this.error.set(null);
-    this.volunteerService
-      .createProfile({
-        dni: value.dni,
-        habilidad: value.habilidad,
-        zoneId: value.zoneId
-      })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (profile) => {
-          this.saving.set(false);
-          this.profile.set(profile);
-          this.showSuccess('Solicitud de voluntario enviada. Espera la aprobación.');
-          this.load();
-        },
-        error: (err) => {
-          this.saving.set(false);
-          this.error.set(this.errorMessage(err, 'No se pudo crear tu perfil de voluntario.'));
-        }
       });
   }
 

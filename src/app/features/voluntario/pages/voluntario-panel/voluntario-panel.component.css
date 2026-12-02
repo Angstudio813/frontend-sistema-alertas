@@ -488,6 +488,7 @@
 .primary {
   background: var(--primary);
   color: #fff;
+  text-decoration: none;
 }
 
 .secondary {

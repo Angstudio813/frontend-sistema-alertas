@@ -235,35 +235,14 @@
     } @else if (!loading()) {
       <section class="onboarding">
         <div class="onboarding-icon">
-          <span class="material-symbols-outlined">person_add</span>
+          <span class="material-symbols-outlined">volunteer_activism</span>
         </div>
-        <h1>Completa tu perfil de voluntario</h1>
+        <h1>No tienes un perfil de voluntario</h1>
         <p>
-          Elige tu zona para que solo veas misiones y noticias de tu región. Un administrador
-          revisará y aprobará tu solicitud.
+          El panel de voluntario es solo para voluntarios ya aprobados. Si quieres postularte,
+          usa la sección de Voluntariado.
         </p>
-
-        <form class="profile-form" [formGroup]="profileForm" (ngSubmit)="createProfile()">
-          <label>Zona / Región
-            <select formControlName="zoneId">
-              <option value="" disabled>Selecciona tu zona</option>
-              @for (zone of zones(); track zone.id) {
-                <option [value]="zone.id">{{ zone.name }}</option>
-              }
-            </select>
-          </label>
-          <label>DNI<input formControlName="dni" placeholder="12345678" maxlength="8" inputmode="numeric" /></label>
-          <label>Habilidad principal
-            <select formControlName="habilidad">
-              <option value="" disabled>Selecciona una opción</option>
-              <option value="medico">Atención médica primaria</option>
-              <option value="logistica">Logística y distribución</option>
-              <option value="rescate">Búsqueda y rescate</option>
-              <option value="apoyo">Apoyo general</option>
-            </select>
-          </label>
-          <button type="submit" class="primary" [disabled]="saving()">Enviar solicitud</button>
-        </form>
+        <a class="primary" routerLink="/voluntariado">Ir a Voluntariado</a>
       </section>
     }
   </main>
