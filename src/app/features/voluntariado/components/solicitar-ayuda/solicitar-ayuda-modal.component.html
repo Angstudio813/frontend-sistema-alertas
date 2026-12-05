@@ -5,9 +5,9 @@
         <span class="material-symbols-outlined">sos</span>
       </div>
       <div class="modal-header-text">
-        <h2 class="modal-title">Solicitar Ayuda Inmediata</h2>
+        <h2 class="modal-title">Solicitud de ayuda</h2>
         <p class="modal-subtitle">
-          En una emergencia envía lo esencial. Si tienes GPS, solo necesitas confirmar.
+          PonteAlerta es un proyecto académico y no sustituye a los servicios oficiales de emergencia.
         </p>
       </div>
       <button class="close-btn" type="button" (click)="close.emit()" aria-label="Cerrar">
@@ -23,19 +23,19 @@
           </span>
         </div>
         <h3 class="success-title">
-          {{ isOfflineSubmission() ? '¡Reporte Guardado en tu Dispositivo!' : '¡Solicitud Registrada con Éxito!' }}
+          {{ isOfflineSubmission() ? 'Solicitud pendiente de envío' : 'Solicitud recibida por PonteAlerta' }}
         </h3>
         <p class="success-desc">
-          Tu reporte ha sido registrado con el código de ticket:
+          {{ isOfflineSubmission() ? 'Código local de seguimiento:' : 'Código de registro del servidor:' }}
           <strong class="ticket-code">{{ successTicket() }}</strong>
         </p>
         <div class="success-info-box" [class.success-info-box--offline]="isOfflineSubmission()">
           <p>
             <span class="material-symbols-outlined">{{ isOfflineSubmission() ? 'wifi_off' : 'info' }}</span>
             @if (isOfflineSubmission()) {
-              <span>Estás sin señal en este momento. Tu solicitud quedó <strong>guardada en tu teléfono</strong> y será transmitida automáticamente a las brigadas apenas se recupere la conexión a internet.</span>
+              <span>Tu solicitud está <strong>guardada localmente, pero aún no ha sido recibida por el servidor</strong>. Se intentará sincronizar cuando haya conexión y la aplicación esté abierta, durante un máximo de seis horas.</span>
             } @else {
-              <span>Las brigadas de Defensa Civil y la red de voluntarios de la Región Piura podrán ver tu ubicación y requerimientos. Mantén tu teléfono activo.</span>
+              <span>El servidor confirmó el registro de tu solicitud. Esto no confirma la asignación de una brigada ni el envío de asistencia.</span>
             }
           </p>
         </div>
@@ -252,7 +252,7 @@
             <span>Enviando solicitud...</span>
           } @else {
             <span class="material-symbols-outlined">{{ !network.isOnline() ? 'save' : 'send' }}</span>
-            <span>{{ !network.isOnline() ? 'Guardar y Enviar al Conectar' : 'Enviar solicitud de ayuda' }}</span>
+            <span>{{ !network.isOnline() ? 'Guardar solicitud pendiente' : 'Enviar solicitud de ayuda' }}</span>
           }
         </button>
       </footer>

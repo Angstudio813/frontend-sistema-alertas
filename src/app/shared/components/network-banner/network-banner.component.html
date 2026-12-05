@@ -1,28 +1,69 @@
 @if (!network.isOnline()) {
-  <div class="network-bar network-bar--offline" role="alert" aria-live="assertive">
+  <div class="network-bar network-bar--offline" role="status">
     <div class="network-bar-content">
       <span class="material-symbols-outlined icon">wifi_off</span>
       <div class="text-wrap">
-        <span class="title">Modo Fuera de Línea (Sin Conexión)</span>
+        <span class="title">Modo fuera de línea</span>
         <span class="desc">
-          Mostrando las últimas noticias y mapas guardados localmente. Puedes seguir navegando.
+          Puedes consultar el contenido disponible localmente.
         </span>
       </div>
     </div>
-    @if (network.pendingRequests().length > 0) {
-      <span class="pending-tag">
-        {{ network.pendingRequests().length }} SOS guardado(s) localmente
-      </span>
-    }
   </div>
 } @else if (network.justReconnected()) {
-  <div class="network-bar network-bar--reconnected" role="status" aria-live="polite">
+  <div class="network-bar network-bar--reconnected" role="status">
     <div class="network-bar-content">
-      <span class="material-symbols-outlined icon spin">sync</span>
+      <span class="material-symbols-outlined icon">wifi</span>
       <div class="text-wrap">
-        <span class="title">¡Conexión Restablecida!</span>
+        <span class="title">Conexión restablecida</span>
         <span class="desc">
-          Actualizando avisos del COER y despachando reportes pendientes...
+          Comprobando solicitudes pendientes.
+        </span>
+      </div>
+    </div>
+  </div>
+}
+
+@if (network.pendingCount() > 0) {
+  <div class="network-bar network-bar--offline" role="status">
+    <div class="network-bar-content">
+      <span class="material-symbols-outlined icon">schedule</span>
+      <div class="text-wrap">
+        <span class="title">
+          {{ network.pendingCount() }} solicitud(es) pendiente(s)
+        </span>
+        <span class="desc">
+          Guardadas localmente. Aún no confirmadas por el servidor.
+        </span>
+      </div>
+    </div>
+  </div>
+}
+
+@if (network.rejectedCount() > 0 || network.legacyCount() > 0) {
+  <div class="network-bar network-bar--offline" role="alert">
+    <div class="network-bar-content">
+      <span class="material-symbols-outlined icon">warning</span>
+      <div class="text-wrap">
+        <span class="title">Solicitudes no enviadas</span>
+        <span class="desc">
+          {{ network.rejectedCount() }} rechazada(s) y
+          {{ network.legacyCount() }} antigua(s) sin sincronización.
+          No se reenviarán automáticamente.
+        </span>
+      </div>
+    </div>
+  </div>
+}
+
+@if (network.lastConfirmedRequest(); as receipt) {
+  <div class="network-bar network-bar--reconnected" role="status">
+    <div class="network-bar-content">
+      <span class="material-symbols-outlined icon">check_circle</span>
+      <div class="text-wrap">
+        <span class="title">Última solicitud confirmada</span>
+        <span class="desc">
+          Registro: {{ receipt.id }}
         </span>
       </div>
     </div>

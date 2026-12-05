@@ -305,6 +305,8 @@ export class SolicitarAyudaModalComponent {
   }
 
   protected submitHelpRequest(): void {
+    if (this.loading()) return;
+
     if (this.isBlocked()) {
       this.errorMessage.set(
         'Todavía no puedes enviar otra solicitud. Espera a que termine el bloqueo temporal.'
@@ -330,10 +332,23 @@ export class SolicitarAyudaModalComponent {
     }
 
     const contactName = this.contactName.trim() || 'Solicitante';
-    const latitude = gps?.lat ?? ubigeo?.latitude ?? -5.1945;
-    const longitude = gps?.lng ?? ubigeo?.longitude ?? -80.6328;
+    const latitude = gps?.lat ?? ubigeo?.latitude;
+    const longitude = gps?.lng ?? ubigeo?.longitude;
+
+    if (
+      typeof latitude !== 'number' ||
+      typeof longitude !== 'number' ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 || latitude > 90 ||
+      longitude < -180 || longitude > 180
+    ) {
+      this.errorMessage.set('Selecciona una ubicacion valida.');
+      return;
+    }
 
     const payload = {
+      requestId: crypto.randomUUID(),
       description: this.description.trim() || 'Solicitud urgente de ayuda para damnificados',
       type: this.selectedNeeds().includes('rescate') ? 'FLOOD' : 'REFUGE',
       latitude,
@@ -360,71 +375,74 @@ export class SolicitarAyudaModalComponent {
     this.loading.set(true);
     this.errorMessage.set(null);
 
-    // Si el usuario está offline por catástrofe, guardar en cola local y confirmar
-    if (!this.network.isOnline()) {
-      const offlineTicket = this.network.queueOfflineHelpRequest(payload);
+    let localId: string;
+
+    try {
+      localId = this.network.queueOfflineHelpRequest(payload);
+    } catch {
       this.loading.set(false);
-      this.isOfflineSubmission.set(true);
-      this.successTicket.set(offlineTicket);
-      this.submitted.emit({ id: offlineTicket, offline: true });
+      this.errorMessage.set(
+        'No se pudo guardar la solicitud en el dispositivo.'
+      );
       return;
     }
 
-    const endpoint = `${environment.apiBaseUrl}${API_ENDPOINTS.map.incidents}`;
+    const showPending = () => {
+      this.isOfflineSubmission.set(true);
+      this.successTicket.set(localId);
+      this.submitted.emit({ id: localId, offline: true });
+    };
 
-    this.http.post<any>(endpoint, payload).subscribe({
-      next: (res) => {
-        this.loading.set(false);
+    if (!this.network.isOnline()) {
+      this.loading.set(false);
+      showPending();
+      return;
+    }
+
+    this.network.sendPendingHelpRequest(localId)
+      .then(receipt => {
         this.isOfflineSubmission.set(false);
-        this.successTicket.set(res.id || 'REG-' + Math.floor(Math.random() * 90000 + 10000));
+        this.successTicket.set(receipt.id);
         this.refreshLimitStatus();
-        this.submitted.emit(res);
-      },
-      error: (err) => {
-        const status = err?.status as number | undefined;
-        const body = err?.error as
-          | (Partial<HelpRequestStatus> & { message?: string | string[] })
-          | null;
+        this.submitted.emit(receipt);
+      })
+      .catch((err: any) => {
+        const status = err?.status;
+        const body = err?.error;
         const detail = body?.message;
-        const message = Array.isArray(detail) ? detail.join('. ') : detail;
+        const message = Array.isArray(detail)
+          ? detail.join('. ')
+          : detail;
 
         if (status === 429) {
-          if (body && typeof body === 'object') {
-            this.limitStatus.set({
-              allowed: false,
-              attempts: body.attempts ?? 0,
-              limit: body.limit ?? 3,
-              remaining: body.remaining ?? 0,
-              windowSeconds: body.windowSeconds ?? 600,
-              blockedUntil: body.blockedUntil ?? null,
-              retryAfterSeconds: body.retryAfterSeconds ?? 0,
-              warning: body.warning ?? null,
-              falseReportCount: body.falseReportCount ?? 0
-            });
-          }
-          this.loading.set(false);
+          this.refreshLimitStatus();
           this.errorMessage.set(
-            message || 'Has realizado demasiadas solicitudes. Espera unos minutos.'
+            message || 'Limite de solicitudes alcanzado.'
           );
           return;
         }
 
-        if (status && status < 500) {
-          this.loading.set(false);
+        if (status >= 400 && status < 500 && status !== 408) {
           this.errorMessage.set(
-            message || 'No se pudo enviar la solicitud. Revisa los datos e inténtalo otra vez.'
+            message || 'La solicitud fue rechazada.'
           );
           return;
         }
 
-        // Fallback de contingencia: solo para errores de red o del servidor.
-        const offlineTicket = this.network.queueOfflineHelpRequest(payload);
+        const pending = this.network.pendingRequests()
+          .some(req => req.id === localId && req.state === 'pending');
+
+        if (pending) {
+          showPending();
+        } else {
+          this.errorMessage.set(
+            'No se pudo confirmar el envio de la solicitud.'
+          );
+        }
+      })
+      .finally(() => {
         this.loading.set(false);
-        this.isOfflineSubmission.set(true);
-        this.successTicket.set(offlineTicket);
-        this.submitted.emit({ id: offlineTicket, offline: true });
-      }
-    });
+      });
   }
 
   protected onOverlayClick(event: MouseEvent): void {

@@ -1,6 +1,6 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Subject } from 'rxjs';
+import { Subject, firstValueFrom, timeout } from 'rxjs';
 import { environment } from '@env/environment';
 import { API_ENDPOINTS } from '@core/api/api-endpoints';
 
@@ -8,33 +8,73 @@ export interface PendingHelpRequest {
   id: string;
   payload: any;
   timestamp: string;
+  state?: 'pending' | 'rejected';
+}
+
+interface HelpReceipt {
+  id: string;
+  status: string;
+  createdAt: string;
 }
 
 const OFFLINE_SOS_KEY = 'pontealerta_offline_sos_queue';
+const MAX_AGE = 6 * 60 * 60 * 1000;
+
+const UUID_V4 =
+  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 @Injectable({
   providedIn: 'root'
 })
 export class NetworkStatusService {
-  private readonly http = inject(HttpClient, { optional: true });
+  private readonly http = inject(HttpClient);
 
-  readonly isOnline = signal(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  private syncing = false;
+  private readonly inFlight =
+    new Map<string, Promise<HelpReceipt>>();
+
+  readonly isOnline = signal(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
   readonly wasOffline = signal(false);
   readonly justReconnected = signal(false);
-
   readonly reconnected$ = new Subject<void>();
 
-  readonly pendingRequests = signal<PendingHelpRequest[]>(this.loadPendingRequests());
+  readonly pendingRequests =
+    signal<PendingHelpRequest[]>(this.loadPendingRequests());
+
+  readonly pendingCount = computed(() =>
+    this.pendingRequests().filter(req => this.canSync(req)).length
+  );
+
+  readonly rejectedCount = computed(() =>
+    this.pendingRequests().filter(req => req.state === 'rejected').length
+  );
+
+  readonly legacyCount = computed(() =>
+    this.pendingRequests().filter(req =>
+      req.state !== 'rejected' && !this.canSync(req)
+    ).length
+  );
+
+  readonly lastConfirmedRequest = signal<HelpReceipt | null>(null);
 
   constructor() {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => this.handleOnline());
       window.addEventListener('offline', () => this.handleOffline());
+
+      window.setInterval(() => {
+        this.syncPendingHelpRequests();
+      }, 30000);
     }
   }
 
   private handleOnline(): void {
-    const previouslyOffline = !this.isOnline() || this.wasOffline();
+    const previouslyOffline =
+      !this.isOnline() || this.wasOffline();
+
     this.isOnline.set(true);
 
     if (previouslyOffline) {
@@ -56,75 +96,184 @@ export class NetworkStatusService {
   }
 
   queueOfflineHelpRequest(payload: any): string {
-    const offlineTicket = 'OFFLINE-SOS-' + Math.floor(Math.random() * 90000 + 10000);
-    const item: PendingHelpRequest = {
-      id: offlineTicket,
-      payload,
-      timestamp: new Date().toISOString()
-    };
+    if (!UUID_V4.test(payload?.requestId ?? '')) {
+      throw new Error('requestId invalido');
+    }
 
-    const current = this.loadPendingRequests();
-    current.push(item);
+    const id = `OFFLINE-SOS-${payload.requestId}`;
+    const current = this.freshRequests(this.loadPendingRequests(true));
+
+    if (current.some(req => req.id === id)) {
+      return id;
+    }
+
+    current.push({
+      id,
+      payload,
+      timestamp: new Date().toISOString(),
+      state: 'pending'
+    });
+
     this.savePendingRequests(current);
-    this.pendingRequests.set(current);
-    return offlineTicket;
+    return id;
+  }
+
+  sendPendingHelpRequest(id: string): Promise<HelpReceipt> {
+    const active = this.inFlight.get(id);
+
+    if (active) return active;
+
+    const task = this.sendRequest(id).finally(() => {
+      this.inFlight.delete(id);
+    });
+
+    this.inFlight.set(id, task);
+
+    return task;
+  }
+
+  private async sendRequest(id: string): Promise<HelpReceipt> {
+    const req = this.freshRequests(
+      this.loadPendingRequests(true)
+    ).find(item => item.id === id);
+
+    if (!req || !this.canSync(req)) {
+      throw new Error('Solicitud no disponible para envio');
+    }
+
+    if (!this.isOnline()) {
+      throw new Error('Sin conexion');
+    }
+
+    const endpoint =
+      `${environment.apiBaseUrl}${API_ENDPOINTS.map.incidents}`;
+
+    let receipt: HelpReceipt;
+
+    try {
+      receipt = await firstValueFrom(
+        this.http.post<HelpReceipt>(endpoint, req.payload)
+          .pipe(timeout(20000))
+      );
+
+      if (!receipt?.id || typeof receipt.id !== 'string') {
+        throw new Error('Confirmacion invalida');
+      }
+    } catch (error: any) {
+      const status = error?.status;
+
+      if (status >= 400 && status < 500 && status !== 408) {
+        const updated = this.loadPendingRequests(true).map(item =>
+          item.id === id
+            ? { ...item, state: 'rejected' as const }
+            : item
+        );
+
+        this.savePendingRequests(updated);
+      }
+
+      throw error;
+    }
+
+    try {
+      this.removePendingRequest(id);
+    } catch {
+      // Un reintento conservara el mismo requestId.
+    }
+
+    this.lastConfirmedRequest.set(receipt);
+    return receipt;
   }
 
   syncPendingHelpRequests(): void {
-    const client = this.http;
-    if (!client) return;
-    const current = this.loadPendingRequests();
-    if (current.length === 0) return;
+    if (this.syncing) return;
 
-    const maxAgeMs = 6 * 60 * 60 * 1000;
-    const now = Date.now();
-    const fresh = current.filter((req) => {
-      const timestamp = Date.parse(req.timestamp);
-      return Number.isFinite(timestamp) && now - timestamp <= maxAgeMs;
-    });
+    this.syncing = true;
+
+    void this.flushPendingRequests()
+      .catch(() => undefined)
+      .finally(() => {
+        this.syncing = false;
+      });
+  }
+
+  private async flushPendingRequests(): Promise<void> {
+    const current = this.loadPendingRequests(true);
+    const fresh = this.freshRequests(current);
+
     if (fresh.length !== current.length) {
       this.savePendingRequests(fresh);
+    } else {
       this.pendingRequests.set(fresh);
     }
-    if (fresh.length === 0) return;
 
-    const endpoint = `${environment.apiBaseUrl}${API_ENDPOINTS.map.incidents}`;
+    if (!this.isOnline()) return;
 
-    fresh.forEach((req) => {
-      client.post(endpoint, req.payload).subscribe({
-        next: () => {
-          this.removePendingRequest(req.id);
-        },
-        error: (err) => {
-          console.warn('Reintento de sincronizacion SOS fallo temporalmente:', err);
-        }
-      });
+    for (const req of fresh.filter(item => this.canSync(item))) {
+      if (!this.isOnline()) break;
+
+      try {
+        await this.sendPendingHelpRequest(req.id);
+      } catch {
+        // Se conserva la solicitud si el fallo es temporal.
+      }
+    }
+  }
+
+  private canSync(req: PendingHelpRequest): boolean {
+    const requestId = req.payload?.requestId;
+
+    return (
+      req.state !== 'rejected' &&
+      typeof requestId === 'string' &&
+      UUID_V4.test(requestId) &&
+      req.id === `OFFLINE-SOS-${requestId}`
+    );
+  }
+
+  private freshRequests(
+    requests: PendingHelpRequest[]
+  ): PendingHelpRequest[] {
+    const now = Date.now();
+
+    return requests.filter(req => {
+      const timestamp = Date.parse(req.timestamp);
+      const age = now - timestamp;
+
+      return Number.isFinite(timestamp) &&
+        age >= 0 && age <= MAX_AGE;
     });
   }
 
   private removePendingRequest(id: string): void {
-    const updated = this.loadPendingRequests().filter((r) => r.id !== id);
+    const updated = this.loadPendingRequests(true)
+      .filter(req => req.id !== id);
+
     this.savePendingRequests(updated);
-    this.pendingRequests.set(updated);
   }
 
-  private loadPendingRequests(): PendingHelpRequest[] {
+  private loadPendingRequests(
+    strict = false
+  ): PendingHelpRequest[] {
     try {
       if (typeof localStorage === 'undefined') return [];
+
       const raw = localStorage.getItem(OFFLINE_SOS_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
+      const parsed = raw ? JSON.parse(raw) : [];
+
+      if (!Array.isArray(parsed)) {
+        throw new Error('Cola SOS invalida');
+      }
+
+      return parsed;
+    } catch (error) {
+      if (strict) throw error;
       return [];
     }
   }
 
   private savePendingRequests(list: PendingHelpRequest[]): void {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(OFFLINE_SOS_KEY, JSON.stringify(list));
-      }
-    } catch (e) {
-      console.error('Error al guardar cola offline SOS', e);
-    }
+    localStorage.setItem(OFFLINE_SOS_KEY, JSON.stringify(list));
+    this.pendingRequests.set(list);
   }
 }
