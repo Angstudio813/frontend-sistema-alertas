@@ -64,6 +64,10 @@
   metrics: {
     summary: '/metrics/summary'
   },
+  citizenIncidents: {
+    base: '/citizen-incidents',
+    review: (id: string) => `/citizen-incidents/${id}/review`
+  },
   incidents: {
     admin: '/incidents/admin',
     update: (id: string) => `/incidents/${id}`,

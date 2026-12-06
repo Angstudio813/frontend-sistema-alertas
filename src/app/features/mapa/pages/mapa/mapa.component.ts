@@ -1,11 +1,16 @@
+import { DatePipe } from '@angular/common';
 import { addMissingSpriteImages } from '@shared/map/missing-sprite-images';
 import { requestErrorMessage } from '@core/api/request-error';
-import { SolicitarAyudaModalComponent } from '@features/voluntariado/components/solicitar-ayuda/solicitar-ayuda-modal.component';
-import { PUBLIC_SOS_ENABLED } from '@core/services/sos-availability';
+import { ActivatedRoute } from '@angular/router';
+import { CitizenReportComponent } from '../../components/citizen-report/citizen-report.component';
+import { CitizenMarker, CITIZEN_KINDS } from '../../models/citizen-incident.model';
+import { PendingCitizenReport } from '../../services/citizen-report-store';
+import { CitizenReportsService } from '../../services/citizen-reports.service';
 import {
   Component,
   DestroyRef,
   ElementRef,
+  NgZone,
   ViewChild,
   afterNextRender,
   inject,
@@ -32,7 +37,7 @@ type StyleKind = 'base' | 'satellite';
 
 @Component({
   selector: 'app-mapa',
-  imports: [TopbarComponent, BottomNavComponent, MapControlsComponent, MapLegendComponent, SolicitarAyudaModalComponent],
+  imports: [DatePipe, TopbarComponent, BottomNavComponent, MapControlsComponent, MapLegendComponent, CitizenReportComponent],
   templateUrl: './mapa.component.html',
   styleUrl: './mapa.component.css'
 })
@@ -42,8 +47,14 @@ export class MapaComponent {
   protected readonly network = inject(NetworkStatusService);
   private readonly session = inject(SessionService);
 
-  protected readonly sosEnabled = inject(PUBLIC_SOS_ENABLED);
-  protected readonly showHelpModal = signal(false);
+  private readonly route = inject(ActivatedRoute);
+  protected readonly citizen = inject(CitizenReportsService);
+  protected readonly showReport = signal(false);
+  protected readonly showPendingReports = signal(false);
+  protected readonly citizenKinds = CITIZEN_KINDS;
+  protected readonly activeReports = signal<CitizenMarker[]>([]);
+  protected readonly citizenLoadError = signal<string | null>(null);
+  private citizenMarkers: maplibregl.Marker[] = [];
   protected readonly mapError = signal(false);
   protected readonly loading = signal(true);
   protected readonly reportMessage = signal<string | null>(null);
@@ -74,9 +85,18 @@ export class MapaComponent {
     });
     this.loadMapData();
     this.loadAdminIncidents();
+    this.loadCitizenMarkers();
+    void this.citizen.refreshStatus();
+    inject(NgZone).runOutsideAngular(() => {
+      const timer = setInterval(() => {
+        if (this.network.isOnline()) this.loadCitizenMarkers();
+      }, 30_000);
+      this.destroyRef.onDestroy(() => clearInterval(timer));
+    });
     this.network.reconnected$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.loadMapData();
       this.loadAdminIncidents();
+      this.loadCitizenMarkers();
     });
   }
 
@@ -120,7 +140,7 @@ export class MapaComponent {
         next: (incidents) => {
           this.incidents.set(
             incidents.filter((incident) =>
-              this.isValidCoordinate(incident.latitude, incident.longitude)
+              incident.source !== 'CITIZEN' && this.isValidCoordinate(incident.latitude, incident.longitude)
             )
           );
           if (this.map?.isStyleLoaded()) {
@@ -130,6 +150,45 @@ export class MapaComponent {
         error: (error: unknown) =>
           this.showReportMessage(requestErrorMessage(error, 'No se pudieron cargar las incidencias.'))
       });
+  }
+
+  private loadCitizenMarkers(): void {
+    this.citizen.active().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (items) => {
+        this.citizenLoadError.set(null);
+        this.activeReports.set(items.filter(item => this.isValidCoordinate(item.latitude, item.longitude)));
+        this.drawCitizenMarkers();
+      },
+      error: (error) => {
+        this.citizenLoadError.set(requestErrorMessage(error, 'No se pudieron actualizar los peligros confirmados.'));
+      }
+    });
+  }
+
+  private drawCitizenMarkers(): void {
+    if (!this.ml || !this.map) return;
+    this.citizenMarkers.forEach(marker => marker.remove());
+    const { Marker, Popup } = this.ml;
+    const map = this.map;
+    this.citizenMarkers = this.activeReports().map(item => new Marker({
+      element: this.buildIncidentElement(), anchor: 'bottom'
+    }).setLngLat([item.longitude, item.latitude])
+      .setPopup(new Popup({ offset: 28 }).setText(CITIZEN_KINDS[item.kind] ?? 'Peligro confirmado'))
+      .addTo(map));
+  }
+
+  protected openCitizenReport(): void {
+    if (this.citizen.remainingSeconds() > 0) return;
+    this.showReport.set(true);
+    void this.citizen.refreshStatus();
+  }
+
+  protected async updatePending(action: 'retry' | 'cancel', item: PendingCitizenReport) {
+    try {
+      await this.citizen[action](item);
+    } catch {
+      this.showReportMessage('No se pudo actualizar el reporte guardado en este dispositivo.');
+    }
   }
 
   private isValidCoordinate(lat: number, lng: number): boolean {
@@ -183,11 +242,16 @@ export class MapaComponent {
       this.ml = module;
       module.setWorkerUrl('maplibre-gl/maplibre-gl-worker.mjs');
 
+      const point = this.route.snapshot.queryParamMap;
+      const lat = Number(point.get('lat'));
+      const lng = Number(point.get('lng'));
+      const reviewPoint = this.session.isAdmin() && point.has('lat') && point.has('lng') &&
+        this.isValidCoordinate(lat, lng);
       this.map = new module.Map({
         container,
         style: this.styleUrl('base'),
-        center: [-80.6328, -5.1945],
-        zoom: 14
+        center: reviewPoint ? [lng, lat] : [-80.6328, -5.1945],
+        zoom: reviewPoint ? 17 : 14
       });
 
       addMissingSpriteImages(this.map);
@@ -211,6 +275,12 @@ export class MapaComponent {
           this.markersAdded = true;
         }
         this.addIncidentMarkers();
+        this.drawCitizenMarkers();
+        if (reviewPoint && this.map) {
+          new module.Marker({ color: '#6844a3' }).setLngLat([lng, lat])
+            .setPopup(new module.Popup().setText('Ubicación del reporte para revisar'))
+            .addTo(this.map);
+        }
       });
     } catch (error) {
       console.error('Error del mapa:', error);

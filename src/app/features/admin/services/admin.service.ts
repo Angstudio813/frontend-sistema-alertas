@@ -112,6 +112,10 @@ export class AdminService {
     return this.http.get<Incident[]>(this.url(`${API_ENDPOINTS.incidents.admin}${query}`));
   }
 
+  reviewCitizenIncident(id: string, action: 'confirm' | 'resolve' | 'false') {
+    return this.http.patch<{ review: string }>(this.url(API_ENDPOINTS.citizenIncidents.review(id)), { action });
+  }
+
   updateIncidentStatus(id: string, status: 'ACTIVE' | 'RESOLVED'): Observable<Incident> {
     return this.http.patch<Incident>(this.url(API_ENDPOINTS.incidents.update(id)), {
       status

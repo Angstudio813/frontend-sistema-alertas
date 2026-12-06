@@ -1,0 +1,38 @@
+<dialog #dialog aria-labelledby="citizen-title" (cancel)="$event.preventDefault(); closed.emit()">
+  <form (ngSubmit)="submit()">
+    <header>
+      <h2 id="citizen-title">Reportar incidencia</h2>
+      <button type="button" class="close" aria-label="Cerrar" (click)="closed.emit()">×</button>
+    </header>
+    <p>Indica dónde está el peligro. Se mostrará a otros ciudadanos después de la revisión.</p>
+    <label for="citizen-kind">Tipo de peligro</label>
+    <select id="citizen-kind" name="kind" [(ngModel)]="kind" required>
+      <option value="" disabled>Selecciona un tipo</option>
+      @for (entry of kinds; track entry[0]) {
+        <option [value]="entry[0]">{{ entry[1] }}</option>
+      }
+    </select>
+    <label>Ubicación del peligro</label>
+    <button type="button" class="locate" (click)="locate()" [disabled]="locating()">
+      {{ locating() ? 'Buscando ubicación…' : 'Usar mi ubicación GPS' }}
+    </button>
+    @if (locationError()) { <p role="status">{{ locationError() }}</p> }
+    @if (position(); as point) {
+      <p role="status">Punto seleccionado: {{ point.lat.toFixed(5) }}, {{ point.lng.toFixed(5) }}</p>
+    }
+    <app-location-picker [lat]="position()?.lat ?? null" [lng]="position()?.lng ?? null"
+      [height]="'clamp(150px, 25dvh, 220px)'" (positionChange)="select($event)" />
+    <label for="citizen-description">Descripción (opcional)</label>
+    <textarea id="citizen-description" name="description" [(ngModel)]="description"
+      maxlength="500" rows="2" placeholder="Describe el peligro sin incluir datos personales."></textarea>
+    @if (blocked()) { <p role="status">{{ blockReason() }} <span role="timer">{{ blockTime() }}</span></p> }
+    @if (error()) { <p role="alert">{{ error() }}</p> }
+    @if (!session.user()) {
+      <a routerLink="/login" (click)="closed.emit()">Inicia sesión para enviar el reporte</a>
+    } @else {
+      <button class="submit" type="submit" [disabled]="pending() || !!blocked() || !kind || !position()">
+        {{ pending() ? 'Procesando…' : 'Enviar reporte' }}
+      </button>
+    }
+  </form>
+</dialog>

@@ -134,7 +134,10 @@
             <tbody>
               @for (item of roads(); track item.id) {
                 <tr>
-                  <td>{{ item.description }}</td><td>{{ item.latitude }}, {{ item.longitude }}</td><td>{{ severityLabel(item.severity) }}</td><td>{{ item.status }}</td>
+                  <td>{{ item.description }}</td><td>
+                    {{ item.latitude }}, {{ item.longitude }}
+                    <a routerLink="/mapa" [queryParams]="{ lat: item.latitude, lng: item.longitude }">Ver en mapa</a>
+                  </td><td>{{ severityLabel(item.severity) }}</td><td>{{ item.status }}</td>
                   <td class="actions"><button type="button" class="link" (click)="editRoad(item)">Editar</button><button type="button" class="link danger" (click)="deleteRoad(item)">Eliminar</button></td>
                 </tr>
               } @empty { <tr><td colspan="5" class="state">Sin vías registradas.</td></tr> }
@@ -208,35 +211,53 @@
 
     @if (tab() === 'incidents') {
       <section class="panel">
-        <div class="panel-head"><h2>Incidentes de emergencia</h2></div>
-        <p class="panel-hint">Los incidentes activos también se muestran como marcadores rojos en el mapa para administradores. Si marcas una solicitud como falsa se registra una advertencia; al acumular dos, el usuario queda bloqueado 60 minutos para enviar nuevas solicitudes.</p>
+        <div class="panel-head"><h2>Incidencias y solicitudes de ayuda</h2></div>
+        <p class="panel-hint">Ubica y verifica los reportes ciudadanos antes de confirmarlos. Las advertencias y sanciones de reportes falsos se aplican por separado a cada módulo.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Ubicación</th><th>Origen</th><th>Estado</th><th></th></tr></thead>
             <tbody>
               @for (item of incidents(); track item.id) {
                 <tr>
-                  <td>{{ formatDate(item.createdAt) }}</td>
-                  <td>{{ incidentTypeLabel(item.type) }}</td>
+                  <td>{{ incidentDate(item) }}</td>
+                  <td>{{ item.source === 'CITIZEN' ? citizenType(item) : incidentTypeLabel(item.type) }}</td>
                   <td>{{ item.description }}</td>
-                  <td>{{ item.latitude }}, {{ item.longitude }}</td>
+                  <td>
+                    {{ item.latitude }}, {{ item.longitude }}
+                    <a routerLink="/mapa" [queryParams]="{ lat: item.latitude, lng: item.longitude }">Ver en mapa</a>
+                  </td>
                   <td>{{ item.source }}</td>
                   <td>
-                    <span class="badge" [attr.data-status]="item.status">{{ item.status === 'ACTIVE' ? 'Activo' : 'Resuelto' }}</span>
                     @if (item.isFalseReport) {
                       <span class="badge" data-status="FALSE">Falsa</span>
+                    } @else if (item.source === 'CITIZEN' && item.status === 'ACTIVE') {
+                      <span class="badge">{{ item.metadata?.['confirmed'] === true ? 'Confirmado' : 'Pendiente de revisión' }}</span>
+                    } @else {
+                      <span class="badge" [attr.data-status]="item.status">{{ item.status === 'ACTIVE' ? 'Activo' : 'Resuelto' }}</span>
                     }
                   </td>
                   <td class="actions">
-                    @if (item.status === 'ACTIVE') {
-                      <button type="button" class="link" (click)="changeIncidentStatus(item, 'RESOLVED')">Resolver</button>
+                    @if (item.source === 'CITIZEN') {
+                      @if (!item.isFalseReport) {
+                        @if (item.status === 'ACTIVE' && item.metadata?.['confirmed'] !== true) {
+                          <button type="button" class="link" (click)="reviewCitizen(item, 'confirm')">Confirmar y publicar</button>
+                        }
+                        @if (item.status === 'ACTIVE') {
+                          <button type="button" class="link" (click)="reviewCitizen(item, 'resolve')">Resolver</button>
+                        }
+                        <button type="button" class="link danger" (click)="reviewCitizen(item, 'false')">Marcar falsa</button>
+                      }
                     } @else {
-                      <button type="button" class="link" (click)="changeIncidentStatus(item, 'ACTIVE')">Reactivar</button>
+                      @if (item.status === 'ACTIVE') {
+                        <button type="button" class="link" (click)="changeIncidentStatus(item, 'RESOLVED')">Resolver</button>
+                      } @else {
+                        <button type="button" class="link" (click)="changeIncidentStatus(item, 'ACTIVE')">Reactivar</button>
+                      }
+                      @if (!item.isFalseReport) {
+                        <button type="button" class="link danger" (click)="markIncidentAsFalse(item)">Marcar falsa</button>
+                      }
+                      <button type="button" class="link danger" (click)="deleteIncident(item)">Eliminar</button>
                     }
-                    @if (!item.isFalseReport) {
-                      <button type="button" class="link danger" (click)="markIncidentAsFalse(item)">Marcar falsa</button>
-                    }
-                    <button type="button" class="link danger" (click)="deleteIncident(item)">Eliminar</button>
                   </td>
                 </tr>
               } @empty { <tr><td colspan="7" class="state">Sin incidentes registrados.</td></tr> }

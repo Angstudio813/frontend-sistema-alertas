@@ -22,6 +22,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const read = request.method === 'GET' || request.method === 'HEAD';
   const safeRead = read && url.pathname !== API_ENDPOINTS.coerScraper.sync;
   const publicRead = read && [
+    API_ENDPOINTS.citizenIncidents.base + '/active',
     '/alerts', '/map/shelters', '/map/flood-zones', '/map/blocked-roads',
     ...Object.values(API_ENDPOINTS.weather), ...Object.values(API_ENDPOINTS.seismic)
   ].some((path) => url.pathname === path ||

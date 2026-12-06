@@ -145,8 +145,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
+  min-height: 3rem;
+  padding-inline: .8rem;
+  gap: .35rem;
+  font-size: .85rem;
   background: var(--error);
   border: none;
   border-radius: 12px;
@@ -234,3 +236,16 @@
   cursor: not-allowed;
   transform: none;
 }
+
+.citizen-status {
+  background: #f5fbfc;
+  color: #173b42;
+  padding: 0 .85rem;
+  max-height: 30dvh;
+  overflow: auto;
+}
+
+.citizen-status p { margin: .45rem 0; }
+.citizen-status ul { padding-left: 1.2rem; }
+.citizen-status li { margin: .45rem 0; }
+.citizen-status button { margin: .2rem; }

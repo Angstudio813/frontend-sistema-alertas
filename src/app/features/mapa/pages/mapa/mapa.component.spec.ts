@@ -1,3 +1,4 @@
+import { CitizenReportsService } from '../../services/citizen-reports.service';
 import { signal } from '@angular/core';
 import { EMPTY } from 'rxjs';
 import { NetworkStatusService } from '@core/services/network-status.service';
@@ -38,7 +39,12 @@ describe('MapaComponent', () => {
             lastConfirmedRequest: signal(null)
           })
         },
-        { provide: MapaService, useValue: mapaServiceMock }
+        { provide: MapaService, useValue: mapaServiceMock },
+        { provide: CitizenReportsService, useValue: {
+          active: () => of([]), refreshStatus: async () => undefined, remainingSeconds: signal(0), blockTime: signal('0:20'),
+          warning: signal(null), reason: signal(null), message: signal(null), storageError: signal(false),
+          records: signal([])
+        } }
       ]
     }).compileComponents();
   });
@@ -63,14 +69,15 @@ describe('MapaComponent', () => {
     expect(compiled.querySelector('.legend')?.textContent).toContain('Leyenda de Mapa');
   });
 
-  it('keeps the red SOS button disabled in the public configuration', () => {
+  it('enables citizen reporting unless the backend has reported a block', () => {
     const fixture = TestBed.createComponent(MapaComponent);
     fixture.detectChanges();
     const button = fixture.nativeElement.querySelector('.fab') as HTMLButtonElement;
-    expect(button.disabled).toBeTrue();
-    button.click();
+    expect(button.disabled).toBeFalse();
+    expect(button.getAttribute('aria-label')).toBe('Reportar incidencia');
+    TestBed.inject(CitizenReportsService).remainingSeconds.set(20);
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('app-solicitar-ayuda-modal')).toBeNull();
+    expect(button.disabled).toBeTrue();
   });
 
   it('should render the bottom navigation', () => {

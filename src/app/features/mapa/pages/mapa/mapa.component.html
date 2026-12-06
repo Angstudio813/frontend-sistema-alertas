@@ -43,16 +43,55 @@
 
     <app-map-legend class="legend-overlay" />
 
-    <button class="fab" type="button" [disabled]="!sosEnabled"
-      [attr.aria-label]="sosEnabled ? 'Solicitar ayuda' : 'SOS temporalmente deshabilitado'"
-      [title]="sosEnabled ? 'Solicitar ayuda' : 'SOS temporalmente deshabilitado'"
-      (click)="showHelpModal.set(true)">
-      <span class="material-symbols-outlined filled">add_alert</span>
+    <button class="fab" type="button" [disabled]="citizen.remainingSeconds() > 0"
+      aria-label="Reportar incidencia" title="Reportar incidencia" (click)="openCitizenReport()">
+      <span class="material-symbols-outlined filled" aria-hidden="true">add_alert</span>
+      <span>Reportar incidencia</span>
     </button>
   </main>
 
-  @if (sosEnabled && showHelpModal()) {
-    <app-solicitar-ayuda-modal (close)="showHelpModal.set(false)" />
+  <section class="citizen-status" aria-label="Estado de reportes ciudadanos">
+    @if (citizen.remainingSeconds() > 0) {
+      <p role="status">{{ citizen.reason() }} <span role="timer">{{ citizen.blockTime() }}</span></p>
+    } @else if (citizen.warning()) {
+      <p role="status">{{ citizen.warning() }}</p>
+    }
+    @if (citizen.message(); as message) { <p role="status">{{ message }}</p> }
+    @if (citizenLoadError(); as error) { <p role="status">{{ error }}</p> }
+    @if (citizen.storageError()) { <p role="alert">No se pueden leer los reportes guardados en este dispositivo.</p> }
+    @if (citizen.records().length > 0) {
+      <button type="button" [attr.aria-expanded]="showPendingReports()" (click)="showPendingReports.set(!showPendingReports())">
+        Reportes guardados ({{ citizen.records().length }})
+      </button>
+      @if (showPendingReports()) {
+        <ul>
+          @for (item of citizen.records(); track item.report.requestId) {
+            <li>
+              <strong>{{ citizenKinds[item.report.kind] }}</strong>
+              <time [attr.datetime]="item.report.observedAt">{{ item.report.observedAt | date: 'dd/MM HH:mm' }}</time>
+              @if (citizen.expired(item)) { <span>Caducado</span> }
+              @else if (citizen.busy(item)) { <span>Procesando…</span> }
+              @else if (item.state === 'rejected') { <span>Rechazado. {{ item.message }}</span> }
+              @else if (citizen.needsConfirmation(item)) { <span>Confirma si el peligro sigue presente.</span> }
+              @else { <span>{{ item.message || 'Pendiente de envío' }}</span> }
+              @if (!citizen.expired(item) && item.state !== 'rejected' && !citizen.busy(item)) {
+                <button type="button" [disabled]="!network.isOnline() || citizen.remainingSeconds() > 0"
+                  (click)="updatePending('retry', item)">
+                  {{ citizen.needsConfirmation(item) ? 'Confirmar vigencia y enviar' : 'Enviar ahora' }}
+                </button>
+              }
+              <button type="button" [disabled]="citizen.busy(item)" (click)="updatePending('cancel', item)">
+                {{ item.state === 'rejected' || citizen.expired(item) ? 'Descartar' : 'Cancelar' }}
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </section>
+
+  @if (showReport()) {
+    <app-citizen-report (closed)="showReport.set(false)" />
   }
 
   <app-bottom-nav />

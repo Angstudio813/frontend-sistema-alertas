@@ -1,0 +1,24 @@
+dialog {
+  width: min(94vw, 31rem);
+  max-height: 92dvh;
+  padding: 0;
+  border: 1px solid #dce7ea;
+  border-radius: 1rem;
+  background: #fff;
+  color: #182d34;
+  box-shadow: 0 1rem 3rem #10232944;
+}
+
+dialog::backdrop { background: #14282e88; }
+form { display: grid; gap: .6rem; padding: clamp(.8rem, 3vw, 1.25rem); }
+header { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
+h2, p { margin: 0; }
+p { font-size: .88rem; line-height: 1.4; }
+label { font-size: .87rem; font-weight: 700; }
+select, textarea { width: 100%; box-sizing: border-box; padding: .55rem; border: 1px solid #a8bcc4; border-radius: .5rem; font: inherit; }
+button { font: inherit; cursor: pointer; }
+button:disabled { opacity: .6; cursor: not-allowed; }
+.close, .locate { background: #ecf4f5; color: #184a53; border: 0; border-radius: .5rem; padding: .45rem .65rem; }
+.close { font-size: 1.2rem; }
+.locate { justify-self: start; }
+.submit { background: #b82432; color: white; border: 0; padding: .7rem; border-radius: .65rem; font-weight: 700; }

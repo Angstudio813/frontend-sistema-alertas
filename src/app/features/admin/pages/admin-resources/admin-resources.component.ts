@@ -1,3 +1,6 @@
+import { RouterLink } from '@angular/router';
+import { CITIZEN_KINDS, CitizenKind } from '@features/mapa/models/citizen-incident.model';
+import { requestErrorMessage } from '@core/api/request-error';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -30,7 +33,7 @@ type AdminTab = 'inventory' | 'shelters' | 'roads' | 'zones' | 'volunteers' | 'i
 
 @Component({
   selector: 'app-admin-resources',
-  imports: [ReactiveFormsModule, TopbarComponent, LocationPickerComponent, AdminNavComponent, BottomNavComponent],
+  imports: [RouterLink, ReactiveFormsModule, TopbarComponent, LocationPickerComponent, AdminNavComponent, BottomNavComponent],
   templateUrl: './admin-resources.component.html',
   styleUrl: './admin-resources.component.css'
 })
@@ -467,6 +470,29 @@ export class AdminResourcesComponent {
           this.loadAll();
         },
         error: () => this.error.set('No se pudo actualizar el coordinador.')
+      });
+  }
+
+  protected incidentDate(incident: Incident): string {
+    const observedAt = incident.metadata?.['observedAt'];
+    return this.formatDate(incident.source === 'CITIZEN' && typeof observedAt === 'string' ? observedAt : incident.createdAt);
+  }
+
+  protected citizenType(incident: Incident): string {
+    return CITIZEN_KINDS[incident.metadata?.['kind'] as CitizenKind] ?? this.incidentTypeLabel(incident.type);
+  }
+
+  protected reviewCitizen(incident: Incident, action: 'confirm' | 'resolve' | 'false'): void {
+    if (action === 'false' && !confirm('¿Confirmas que el reporte es falso? La cuenta recibirá una advertencia o una sanción.')) return;
+    this.adminService.reviewCitizenIncident(incident.id, action)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.showSuccess(action === 'confirm' ? 'Peligro confirmado y visible en el mapa.'
+            : action === 'resolve' ? 'Peligro resuelto y retirado del mapa.' : 'Reporte marcado como falso.');
+          this.loadAll();
+        },
+        error: (error) => this.error.set(requestErrorMessage(error, 'No se pudo revisar el reporte.'))
       });
   }
 
