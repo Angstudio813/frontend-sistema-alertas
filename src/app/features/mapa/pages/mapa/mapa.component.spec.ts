@@ -1,3 +1,6 @@
+import { signal } from '@angular/core';
+import { EMPTY } from 'rxjs';
+import { NetworkStatusService } from '@core/services/network-status.service';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -13,6 +16,7 @@ describe('MapaComponent', () => {
   };
 
   beforeEach(async () => {
+    spyOn<any>(MapaComponent.prototype, 'initMap').and.callFake(async () => {});
     const mapaServiceMock = {
       getMapData: () => of(mockMapData),
       reportIncident: () => of(undefined)
@@ -22,6 +26,19 @@ describe('MapaComponent', () => {
       imports: [MapaComponent],
       providers: [
         provideRouter([]),
+        {
+          provide: NetworkStatusService,
+          useFactory: () => ({
+            isOnline: signal(true),
+            wasOffline: signal(false),
+            justReconnected: signal(false),
+            reconnected$: EMPTY,
+            pendingCount: signal(0),
+            rejectedCount: signal(0),
+            legacyCount: signal(0),
+            lastConfirmedRequest: signal(null)
+          })
+        },
         { provide: MapaService, useValue: mapaServiceMock }
       ]
     }).compileComponents();
