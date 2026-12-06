@@ -12,8 +12,9 @@ export const appConfig: ApplicationConfig = {
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideRouter(routes),
     provideHttpClient(withInterceptors([authInterceptor])),
-    provideServiceWorker('ngsw-worker.js', {
+    provideServiceWorker('pontealerta-worker.js', {
       enabled: !isDevMode(),
+      updateViaCache: 'none',
       registrationStrategy: 'registerWhenStable:30000'
     })
   ]

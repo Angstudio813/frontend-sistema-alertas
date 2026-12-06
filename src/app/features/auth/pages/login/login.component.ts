@@ -1,6 +1,8 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { requestErrorMessage } from '@core/api/request-error';
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '@core/auth/services/auth.service';
 
 @Component({
@@ -14,7 +16,11 @@ export class LoginComponent {
   private readonly router = inject(Router);
   protected readonly hidePassword = signal(true);
   protected readonly loading = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = signal<string | null>(
+    inject(ActivatedRoute).snapshot.queryParamMap.get('session') === 'expired'
+      ? 'Tu sesión caducó. Vuelve a iniciar sesión.'
+      : null
+  );
 
   protected readonly loginForm = new FormGroup({
     email: new FormControl('', [Validators.required, Validators.email]),
@@ -40,9 +46,12 @@ export class LoginComponent {
         this.loading.set(false);
         void this.router.navigate(['/feed']);
       },
-      error: () => {
+      error: (error: unknown) => {
         this.loading.set(false);
-        this.error.set('No se pudo iniciar sesión. Verifica tus credenciales.');
+        const invalid = error instanceof HttpErrorResponse && error.status === 401;
+        this.error.set(invalid
+          ? 'Correo o contraseña incorrectos.'
+          : requestErrorMessage(error, 'No se pudo iniciar sesión.'));
       }
     });
   }
@@ -57,7 +66,7 @@ export class LoginComponent {
     }
     this.authService.forgotPassword(email.value ?? '').subscribe({
       next: () => this.error.set('Si el correo existe, recibirás instrucciones para recuperar tu contraseña.'),
-      error: () => this.error.set('No se pudo solicitar la recuperación de contraseña.')
+      error: (error: unknown) => this.error.set(requestErrorMessage(error, 'No se pudo solicitar la recuperación de contraseña.'))
     });
   }
 }

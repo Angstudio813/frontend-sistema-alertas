@@ -15,34 +15,39 @@
       </button>
     </header>
 
-    @if (successTicket()) {
+    @if (!sosEnabled) {
+      <p class="modal-body" role="status">{{ sosDisabledMessage }}</p>
+    } @else if (successTicket()) {
       <div class="success-state">
-        <div class="success-icon" [class.success-icon--offline]="isOfflineSubmission()">
-          <span class="material-symbols-outlined">
-            {{ isOfflineSubmission() ? 'offline_pin' : 'check_circle' }}
-          </span>
+        <div class="success-icon">
+          <span class="material-symbols-outlined">check_circle</span>
         </div>
-        <h3 class="success-title">
-          {{ isOfflineSubmission() ? 'Solicitud pendiente de envío' : 'Solicitud recibida por PonteAlerta' }}
-        </h3>
+        <h3 class="success-title">Solicitud recibida por PonteAlerta</h3>
         <p class="success-desc">
-          {{ isOfflineSubmission() ? 'Código local de seguimiento:' : 'Código de registro del servidor:' }}
+          Código de registro del servidor:
           <strong class="ticket-code">{{ successTicket() }}</strong>
         </p>
-        <div class="success-info-box" [class.success-info-box--offline]="isOfflineSubmission()">
-          <p>
-            <span class="material-symbols-outlined">{{ isOfflineSubmission() ? 'wifi_off' : 'info' }}</span>
-            @if (isOfflineSubmission()) {
-              <span>Tu solicitud está <strong>guardada localmente, pero aún no ha sido recibida por el servidor</strong>. Se intentará sincronizar cuando haya conexión y la aplicación esté abierta, durante un máximo de seis horas.</span>
-            } @else {
-              <span>El servidor confirmó el registro de tu solicitud. Esto no confirma la asignación de una brigada ni el envío de asistencia.</span>
-            }
-          </p>
+        <div class="success-info-box">
+          <p>El servidor confirmó el registro. Esto no confirma el envío de asistencia.</p>
         </div>
         <button class="primary-btn full-btn" type="button" (click)="close.emit()">
           Entendido, cerrar
         </button>
       </div>
+    } @else if (retryPayload(); as payload) {
+      <div class="modal-body">
+        @if (errorMessage()) {
+          <p role="alert">{{ errorMessage() }}</p>
+        }
+        <p>Si reintentas, se enviará la misma solicitud con su código original.</p>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" class="secondary-btn" (click)="close.emit()">Cerrar</button>
+        <button type="button" class="primary-btn" [disabled]="loading() || !network.isOnline() || isBlocked()"
+          (click)="sendHelpRequest(payload)">
+          {{ loading() ? 'Enviando solicitud...' : 'Reintentar envío' }}
+        </button>
+      </footer>
     } @else if (isBlocked()) {
       <div class="blocked-state">
         <div class="blocked-icon">
@@ -244,15 +249,15 @@
         <button
           type="button"
           class="primary-btn submit-sos-btn"
-          [disabled]="loading() || isBlocked()"
+          [disabled]="loading() || isBlocked() || !network.isOnline()"
           (click)="submitHelpRequest()"
         >
           @if (loading()) {
             <span class="material-symbols-outlined spin">sync</span>
             <span>Enviando solicitud...</span>
           } @else {
-            <span class="material-symbols-outlined">{{ !network.isOnline() ? 'save' : 'send' }}</span>
-            <span>{{ !network.isOnline() ? 'Guardar solicitud pendiente' : 'Enviar solicitud de ayuda' }}</span>
+            <span class="material-symbols-outlined">send</span>
+            <span>{{ network.isOnline() ? 'Enviar solicitud de ayuda' : 'Sin conexión' }}</span>
           }
         </button>
       </footer>

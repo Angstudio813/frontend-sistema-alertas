@@ -3,6 +3,7 @@ import { UserProfile } from '../models/auth.models';
 
 const ACCESS_TOKEN_KEY = 'pontealerta_access_token';
 const REFRESH_TOKEN_KEY = 'pontealerta_refresh_token';
+const SESSION_ID_KEY = 'pontealerta_session_id';
 const USER_KEY = 'pontealerta_user';
 const EXPIRY_KEY = 'pontealerta_token_expiry';
 
@@ -18,17 +19,19 @@ export class SessionService {
     return localStorage.getItem(REFRESH_TOKEN_KEY);
   }
 
+  get sessionId(): string | null {
+    return localStorage.getItem(SESSION_ID_KEY);
+  }
+
   setSession(
     accessToken: string,
     user: UserProfile,
     refreshToken?: string,
     expiresIn?: number
   ): void {
-    localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-    if (refreshToken) {
-      localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-    }
-    this.storeExpiry(accessToken, expiresIn);
+    localStorage.setItem(SESSION_ID_KEY, crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    this.updateTokens(accessToken, refreshToken, expiresIn);
     localStorage.setItem(USER_KEY, JSON.stringify(user));
     this.user.set(user);
   }
@@ -65,6 +68,7 @@ export class SessionService {
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(EXPIRY_KEY);
+    localStorage.removeItem(SESSION_ID_KEY);
     this.user.set(null);
   }
 
@@ -86,13 +90,14 @@ export class SessionService {
   }
 
   private storeExpiry(accessToken: string, expiresIn?: number): void {
-    if (typeof expiresIn === 'number' && expiresIn > 0) {
-      localStorage.setItem(EXPIRY_KEY, String(Date.now() + expiresIn * 1000));
-      return;
-    }
-    const payload = this.payloadOf(accessToken);
-    if (typeof payload?.exp === 'number') {
-      localStorage.setItem(EXPIRY_KEY, String(payload.exp * 1000));
+    const exp = this.payloadOf(accessToken)?.exp;
+    const jwtExpiry = typeof exp === 'number' ? exp * 1000 : Infinity;
+    const reportedExpiry = typeof expiresIn === 'number' && expiresIn >= 0
+      ? Date.now() + expiresIn * 1000
+      : Infinity;
+    const expiry = Math.min(jwtExpiry, reportedExpiry);
+    if (Number.isFinite(expiry)) {
+      localStorage.setItem(EXPIRY_KEY, String(expiry));
     } else {
       localStorage.removeItem(EXPIRY_KEY);
     }

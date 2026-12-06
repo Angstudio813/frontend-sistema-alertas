@@ -6,7 +6,7 @@
       "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
     },
     {
-      "source": "/(index.html|ngsw-worker.js|ngsw.json|manifest.webmanifest)",
+      "source": "/(index.html|pontealerta-worker.js|ngsw-worker.js|ngsw.json|manifest.webmanifest)",
       "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
     },
     {

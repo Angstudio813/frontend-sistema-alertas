@@ -1,3 +1,5 @@
+import { requestErrorMessage } from '@core/api/request-error';
+import { PUBLIC_SOS_ENABLED } from '@core/services/sos-availability';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -35,6 +37,7 @@ export class FeedComponent {
   protected readonly error = signal<string | null>(null);
 
   // Estado del modal de solicitud de ayuda para damnificados
+  protected readonly sosEnabled = inject(PUBLIC_SOS_ENABLED);
   protected readonly showHelpModal = signal(false);
 
   // Indica si las alertas actuales provienen de la caché offline
@@ -78,16 +81,17 @@ export class FeedComponent {
     this.loading.set(true);
     this.error.set(null);
     this.alertasService
-      .getAlerts(this.searchQuery())
+      .getAlerts()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (alerts) => {
           this.alerts.set(alerts);
           this.loading.set(false);
         },
-        error: () => {
+        error: (error: unknown) => {
           this.loading.set(false);
-          this.error.set('No se pudieron cargar las alertas desde el servidor backend.');
+          this.alerts.set([]);
+          this.error.set(requestErrorMessage(error, 'No se pudieron cargar las alertas.'));
         }
       });
   }

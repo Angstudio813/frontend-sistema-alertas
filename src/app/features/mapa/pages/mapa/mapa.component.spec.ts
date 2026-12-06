@@ -18,8 +18,7 @@ describe('MapaComponent', () => {
   beforeEach(async () => {
     spyOn<any>(MapaComponent.prototype, 'initMap').and.callFake(async () => {});
     const mapaServiceMock = {
-      getMapData: () => of(mockMapData),
-      reportIncident: () => of(undefined)
+      getMapData: () => of(mockMapData)
     };
 
     await TestBed.configureTestingModule({
@@ -62,6 +61,16 @@ describe('MapaComponent', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.map-canvas')).toBeTruthy();
     expect(compiled.querySelector('.legend')?.textContent).toContain('Leyenda de Mapa');
+  });
+
+  it('keeps the red SOS button disabled in the public configuration', () => {
+    const fixture = TestBed.createComponent(MapaComponent);
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('.fab') as HTMLButtonElement;
+    expect(button.disabled).toBeTrue();
+    button.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-solicitar-ayuda-modal')).toBeNull();
   });
 
   it('should render the bottom navigation', () => {

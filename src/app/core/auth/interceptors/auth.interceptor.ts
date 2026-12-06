@@ -1,84 +1,91 @@
-import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject, Injector } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, finalize, map, shareReplay, switchMap, throwError } from 'rxjs';
+import { catchError, of, switchMap, throwError } from 'rxjs';
+import { API_ENDPOINTS } from '@core/api/api-endpoints';
+import { PUBLIC_SOS_ENABLED, SOS_DISABLED_MESSAGE } from '@core/services/sos-availability';
+import { environment } from '@env/environment';
 import { AuthService } from '../services/auth.service';
 import { SessionService } from '../services/session.service';
 
-const AUTH_PATHS = [
-  '/auth/login',
-  '/auth/register',
-  '/auth/refresh',
-  '/auth/logout',
-  '/auth/forgot-password'
-];
-
-let refreshInFlight$: Observable<string> | null = null;
-
-function refreshOnce(injector: Injector, session: SessionService): Observable<string> {
-  if (!refreshInFlight$) {
-    refreshInFlight$ = injector.get(AuthService).refresh().pipe(
-      map(() => session.accessToken ?? ''),
-      finalize(() => {
-        refreshInFlight$ = null;
-      }),
-      shareReplay(1)
-    );
-  }
-  return refreshInFlight$;
-}
+const AUTH_PATHS: string[] = Object.values(API_ENDPOINTS.auth);
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
-  const session = inject(SessionService);
-  const injector = inject(Injector);
-  const isAuthCall = AUTH_PATHS.some((path) => request.url.includes(path));
-
-  const withToken = (req: HttpRequest<unknown>) => {
-    const token = session.accessToken;
-    return token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
-  };
-
-  const failAndLogout = (error: unknown) => {
-    session.clear();
-    void injector.get(Router).navigate(['/login']);
-    return throwError(() => error);
-  };
-
-  const refreshAndRetry = (error: unknown) => {
-    if (!session.refreshToken) {
-      return failAndLogout(error);
-    }
-    return refreshOnce(injector, session).pipe(
-      catchError((refreshError) => failAndLogout(refreshError)),
-      switchMap(() =>
-        next(withToken(request)).pipe(catchError((retryError) => failAndLogout(retryError)))
-      )
-    );
-  };
-
-  const handle401 = (error: unknown) => {
-    if (
-      error instanceof HttpErrorResponse &&
-      error.status === 401 &&
-      !isAuthCall &&
-      session.accessToken
-    ) {
-      return refreshAndRetry(error);
-    }
-    return throwError(() => error);
-  };
-
-  if (
-    !isAuthCall &&
-    session.accessToken &&
-    session.refreshToken &&
-    session.shouldRefreshAccessToken()
-  ) {
-    return refreshOnce(injector, session).pipe(
-      catchError((refreshError) => failAndLogout(refreshError)),
-      switchMap(() => next(withToken(request)).pipe(catchError(handle401)))
-    );
+  const url = new URL(request.url, document.baseURI);
+  const isApi = url.origin === new URL(environment.apiBaseUrl).origin;
+  const incidentSubmission = request.method === 'POST' &&
+    url.pathname.replace(/\/+$/, '') === API_ENDPOINTS.map.incidents;
+  if (isApi && incidentSubmission && !inject(PUBLIC_SOS_ENABLED)) {
+    return throwError(() => new Error(SOS_DISABLED_MESSAGE));
   }
 
-  return next(withToken(request)).pipe(catchError(handle401));
+  const read = request.method === 'GET' || request.method === 'HEAD';
+  const safeRead = read && url.pathname !== API_ENDPOINTS.coerScraper.sync;
+  const publicRead = read && [
+    '/alerts', '/map/shelters', '/map/flood-zones', '/map/blocked-roads',
+    ...Object.values(API_ENDPOINTS.weather), ...Object.values(API_ENDPOINTS.seismic)
+  ].some((path) => url.pathname === path ||
+    (path === '/alerts' && url.pathname.startsWith('/alerts/')));
+  if (!isApi || AUTH_PATHS.includes(url.pathname) || publicRead) {
+    return next(request);
+  }
+
+  const session = inject(SessionService);
+  const injector = inject(Injector);
+  const { accessToken, sessionId } = session;
+  if (!accessToken) return next(request);
+
+  const withToken = (token: string) =>
+    request.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
+  const unauthorized = (error: unknown) =>
+    error instanceof HttpErrorResponse && error.status === 401;
+  const expire = () => {
+    session.clear();
+    void injector.get(Router).navigate(['/login'], { queryParams: { session: 'expired' } });
+  };
+  const refresh = () => {
+    const tokenUsed = session.refreshToken;
+    return injector.get(AuthService).refresh().pipe(
+      catchError((error: unknown) => {
+        if (session.sessionId === sessionId) {
+          // Another tab may have already rotated the token.
+          if (session.refreshToken !== tokenUsed && session.accessToken) {
+            return of(session.accessToken);
+          }
+          if (unauthorized(error)) expire();
+        }
+        return throwError(() => error);
+      })
+    );
+  };
+  const useNewToken = (token: string) => {
+    if (session.sessionId !== sessionId) {
+      return throwError(() => new Error('La sesión cambió durante la solicitud.'));
+    }
+    return next(withToken(token));
+  };
+
+  // Incident submissions are explicit single attempts. Avoid replaying other writes as well.
+  if (incidentSubmission) {
+    return next(withToken(accessToken));
+  }
+  if (session.refreshToken && session.shouldRefreshAccessToken()) {
+    return refresh().pipe(switchMap(useNewToken));
+  }
+  return next(withToken(accessToken)).pipe(
+    catchError((error: unknown) => {
+      if (!unauthorized(error) || session.sessionId !== sessionId) {
+        return throwError(() => error);
+      }
+      if (safeRead && session.accessToken && session.accessToken !== accessToken) {
+        return useNewToken(session.accessToken);
+      }
+      // The legacy scraping endpoint writes despite using GET.
+      if (safeRead && session.refreshToken) {
+        return refresh().pipe(switchMap(useNewToken));
+      }
+      if (!session.refreshToken && session.shouldRefreshAccessToken(0)) expire();
+      return throwError(() => error);
+    })
+  );
 };

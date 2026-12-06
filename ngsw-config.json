@@ -32,19 +32,5 @@
         ]
       }
     }
-  ],
-  "dataGroups": [
-    {
-      "name": "coer-alerts-api",
-      "urls": [
-        "https://api.pontealerta.site/alerts$"
-      ],
-      "cacheConfig": {
-        "maxSize": 100,
-        "maxAge": "7d",
-        "timeout": "3s",
-        "strategy": "freshness"
-      }
-    }
   ]
 }

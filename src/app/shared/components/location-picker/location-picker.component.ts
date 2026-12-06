@@ -1,3 +1,4 @@
+import { addMissingSpriteImages } from '@shared/map/missing-sprite-images';
 import {
   Component,
   DestroyRef,
@@ -202,6 +203,8 @@ export class LocationPickerComponent {
       });
 
       this.map.addControl(new module.NavigationControl({ showCompass: false }), 'top-right');
+
+      addMissingSpriteImages(this.map);
 
       this.map.on('error', (event) => {
         console.error('Error del mapa de selección:', event.error);

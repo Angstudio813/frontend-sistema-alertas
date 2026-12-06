@@ -31,14 +31,6 @@ export interface FloodZone {
   name?: string;
 }
 
-export interface IncidentRequest {
-  type: string;
-  description: string;
-  latitude: number;
-  longitude: number;
-  imageUrl?: string;
-}
-
 export interface IncidentMarker {
   id: string;
   description: string;

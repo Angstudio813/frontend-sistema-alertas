@@ -1,3 +1,6 @@
+import { finalize, map, timeout, TimeoutError } from 'rxjs';
+import { requestErrorMessage } from '@core/api/request-error';
+import { PUBLIC_SOS_ENABLED, SOS_DISABLED_MESSAGE } from '@core/services/sos-availability';
 import {
   Component,
   DestroyRef,
@@ -9,7 +12,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { environment } from '@env/environment';
 import { API_ENDPOINTS } from '@core/api/api-endpoints';
 import { SessionService } from '@core/auth/services/session.service';
@@ -20,6 +23,23 @@ export interface HelpNeed {
   id: string;
   label: string;
   icon: string;
+}
+
+interface HelpRequestPayload {
+  requestId: string;
+  clientId: string;
+  description: string;
+  type: 'FLOOD' | 'REFUGE';
+  latitude: number;
+  longitude: number;
+  source: 'DAMNIFICADO';
+  contactName: string;
+  phone: string;
+  ubigeo: string;
+  district: string;
+  address: string;
+  needs: string[];
+  metadata: Record<string, string | string[] | boolean>;
 }
 
 interface HelpRequestStatus {
@@ -46,6 +66,8 @@ export class SolicitarAyudaModalComponent {
   private readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly clientId = this.resolveClientId();
+  protected readonly sosEnabled = inject(PUBLIC_SOS_ENABLED);
+  protected readonly sosDisabledMessage = SOS_DISABLED_MESSAGE;
   protected readonly network = inject(NetworkStatusService);
 
   @Output() close = new EventEmitter<void>();
@@ -78,7 +100,7 @@ export class SolicitarAyudaModalComponent {
   protected readonly loading = signal(false);
   protected readonly locating = signal(false);
   protected readonly successTicket = signal<string | null>(null);
-  protected readonly isOfflineSubmission = signal(false);
+  protected readonly retryPayload = signal<HelpRequestPayload | null>(null);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly limitStatus = signal<HelpRequestStatus | null>(null);
   protected readonly now = signal(Date.now());
@@ -113,6 +135,8 @@ export class SolicitarAyudaModalComponent {
     this.contactFromProfile.set(
       Boolean(this.contactName.trim() || this.phone.trim())
     );
+
+    if (!this.sosEnabled) return;
 
     this.loadProfileContact();
     this.refreshLimitStatus();
@@ -204,9 +228,6 @@ export class SolicitarAyudaModalComponent {
       .subscribe({
         next: (status) => {
           this.limitStatus.set(status);
-          if (status.allowed) {
-            this.errorMessage.set(null);
-          }
         },
         error: () => undefined
       });
@@ -305,7 +326,7 @@ export class SolicitarAyudaModalComponent {
   }
 
   protected submitHelpRequest(): void {
-    if (this.loading()) return;
+    if (!this.sosEnabled || this.loading() || this.retryPayload()) return;
 
     if (this.isBlocked()) {
       this.errorMessage.set(
@@ -347,7 +368,7 @@ export class SolicitarAyudaModalComponent {
       return;
     }
 
-    const payload = {
+    const payload: HelpRequestPayload = {
       requestId: crypto.randomUUID(),
       description: this.description.trim() || 'Solicitud urgente de ayuda para damnificados',
       type: this.selectedNeeds().includes('rescate') ? 'FLOOD' : 'REFUGE',
@@ -372,77 +393,58 @@ export class SolicitarAyudaModalComponent {
       }
     };
 
+    this.sendHelpRequest(payload);
+  }
+
+  protected sendHelpRequest(payload: HelpRequestPayload): void {
+    if (!this.sosEnabled || this.loading() || this.isBlocked()) return;
+    if (!this.network.isOnline()) {
+      this.errorMessage.set('Sin conexión. La solicitud no se ha enviado.');
+      return;
+    }
+
     this.loading.set(true);
     this.errorMessage.set(null);
 
-    let localId: string;
-
-    try {
-      localId = this.network.queueOfflineHelpRequest(payload);
-    } catch {
-      this.loading.set(false);
-      this.errorMessage.set(
-        'No se pudo guardar la solicitud en el dispositivo.'
-      );
-      return;
-    }
-
-    const showPending = () => {
-      this.isOfflineSubmission.set(true);
-      this.successTicket.set(localId);
-      this.submitted.emit({ id: localId, offline: true });
-    };
-
-    if (!this.network.isOnline()) {
-      this.loading.set(false);
-      showPending();
-      return;
-    }
-
-    this.network.sendPendingHelpRequest(localId)
-      .then(receipt => {
-        this.isOfflineSubmission.set(false);
+    this.http.post<{ id: string }>(
+      `${environment.apiBaseUrl}${API_ENDPOINTS.map.incidents}`, payload
+    ).pipe(
+      timeout(20_000),
+      map((receipt) => {
+        if (!receipt?.id || typeof receipt.id !== 'string') {
+          throw new Error('Confirmación inválida');
+        }
+        return receipt;
+      }),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.loading.set(false))
+    ).subscribe({
+      next: (receipt) => {
+        this.retryPayload.set(null);
         this.successTicket.set(receipt.id);
         this.refreshLimitStatus();
         this.submitted.emit(receipt);
-      })
-      .catch((err: any) => {
-        const status = err?.status;
-        const body = err?.error;
-        const detail = body?.message;
-        const message = Array.isArray(detail)
-          ? detail.join('. ')
-          : detail;
-
-        if (status === 429) {
-          this.refreshLimitStatus();
-          this.errorMessage.set(
-            message || 'Limite de solicitudes alcanzado.'
-          );
-          return;
-        }
-
-        if (status >= 400 && status < 500 && status !== 408) {
-          this.errorMessage.set(
-            message || 'La solicitud fue rechazada.'
-          );
-          return;
-        }
-
-        const pending = this.network.pendingRequests()
-          .some(req => req.id === localId && req.state === 'pending');
-
-        if (pending) {
-          showPending();
-        } else {
-          this.errorMessage.set(
-            'No se pudo confirmar el envio de la solicitud.'
-          );
-        }
-      })
-      .finally(() => {
-        this.loading.set(false);
-      });
+      },
+      error: (error: unknown) => {
+        const status = error instanceof HttpErrorResponse ? error.status : undefined;
+        const uncertain = status === undefined || status === 0 || status === 408 || status >= 500;
+        this.retryPayload.set(uncertain ? payload : null);
+        if (status === 429) this.refreshLimitStatus();
+        const validation = status === 400 && error instanceof HttpErrorResponse
+          ? error.error?.message
+          : null;
+        const message = Array.isArray(validation)
+          ? validation.filter((value) => typeof value === 'string').join('. ')
+          : typeof validation === 'string' ? validation : '';
+        const fallback = status === 400
+          ? 'Revisa los datos de la solicitud.'
+          : 'No se pudo confirmar el envío de la solicitud.';
+        const detail = status === 408 || error instanceof TimeoutError
+          ? 'El servicio tardó demasiado en responder.'
+          : requestErrorMessage(error, fallback);
+        this.errorMessage.set(uncertain ? `${detail} El envío sigue sin confirmar.` : message || detail);
+      }
+    });
   }
 
   protected onOverlayClick(event: MouseEvent): void {

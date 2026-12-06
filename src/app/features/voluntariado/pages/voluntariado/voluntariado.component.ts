@@ -1,3 +1,4 @@
+import { PUBLIC_SOS_ENABLED } from '@core/services/sos-availability';
 ﻿import { Component, DestroyRef, ViewChild, inject, signal } from '@angular/core';
 import { forkJoin, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -47,6 +48,7 @@ export class VoluntariadoComponent {
   protected readonly goals = signal<GoalItem[]>([]);
 
   // Modal para que el damnificado pida auxilio
+  protected readonly sosEnabled = inject(PUBLIC_SOS_ENABLED);
   protected readonly showHelpModal = signal(false);
 
   constructor() {

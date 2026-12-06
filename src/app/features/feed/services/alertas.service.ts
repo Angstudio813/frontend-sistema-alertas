@@ -1,6 +1,6 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { catchError, map, Observable, of, tap } from 'rxjs';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { catchError, map, Observable, of, tap, throwError } from 'rxjs';
 import { environment } from '@env/environment';
 import { API_ENDPOINTS } from '@core/api/api-endpoints';
 import { AlertItem, AlertKind } from '../models/alert.model';
@@ -12,6 +12,7 @@ export interface ScrapingSyncResponse {
 }
 
 const OFFLINE_ALERTS_KEY = 'pontealerta_offline_alerts';
+const MAX_CACHE_AGE = 7 * 24 * 60 * 60 * 1000;
 const LAST_SYNC_KEY = 'pontealerta_alerts_last_sync';
 
 @Injectable({ providedIn: 'root' })
@@ -24,7 +25,9 @@ export class AlertasService {
   readonly lastSyncTimestamp = signal<string | null>(this.getStoredLastSync());
 
   getAlerts(search?: string): Observable<AlertItem[]> {
-    let params = new HttpParams();
+    // Bypass both the current worker and workers installed by previous builds.
+    let params = new HttpParams().set('ngsw-bypass', 'true');
+    this.isUsingOfflineCache.set(false);
     if (search) {
       params = params.set('search', search);
     }
@@ -33,33 +36,37 @@ export class AlertasService {
       map((items) => items.map((raw) => this.transformAlert(raw))),
       tap((transformed) => {
         // Guardar para soporte offline en catástrofes
-        this.saveAlertsToCache(transformed);
+        if (!search) this.saveAlertsToCache(transformed);
         this.isUsingOfflineCache.set(false);
       }),
-      catchError((err) => {
-        console.warn('Fallo de red al obtener alertas. Intentando recuperar caché offline...', err);
-        const cached = this.getAlertsFromCache();
-        if (cached && cached.length > 0) {
-          this.isUsingOfflineCache.set(true);
-          return of(cached);
-        }
-        return of([]);
+      catchError((error: unknown) => {
+        const cached = this.isConnectivityFailure(error) ? this.getAlertsFromCache() : null;
+        if (!cached) return throwError(() => error);
+        this.isUsingOfflineCache.set(true);
+        return of(cached);
       })
     );
   }
 
   getAlert(id: string): Observable<AlertItem> {
+    this.isUsingOfflineCache.set(false);
     return this.http
-      .get<any>(this.url(API_ENDPOINTS.alerts.detail(id)))
+      .get<any>(this.url(API_ENDPOINTS.alerts.detail(id)), { params: { 'ngsw-bypass': 'true' } })
       .pipe(
         map((raw) => this.transformAlert(raw)),
-        catchError(() => {
-          const cached = this.getAlertsFromCache();
-          const found = cached.find((a) => a.id === id);
-          if (found) return of(found);
-          throw new Error('Alerta no encontrada en almacenamiento offline');
+        catchError((error: unknown) => {
+          const found = this.isConnectivityFailure(error)
+            ? this.getAlertsFromCache()?.find((alert) => alert.id === id)
+            : undefined;
+          if (!found) return throwError(() => error);
+          this.isUsingOfflineCache.set(true);
+          return of(found);
         })
       );
+  }
+
+  private isConnectivityFailure(error: unknown): boolean {
+    return error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500);
   }
 
   /**
@@ -82,13 +89,16 @@ export class AlertasService {
     }
   }
 
-  private getAlertsFromCache(): AlertItem[] {
+  private getAlertsFromCache(): AlertItem[] | null {
     try {
-      if (typeof localStorage === 'undefined') return [];
+      const lastSync = this.getStoredLastSync();
+      const age = Date.now() - Date.parse(lastSync ?? '');
+      if (!Number.isFinite(age) || age < 0 || age > MAX_CACHE_AGE) return null;
       const raw = localStorage.getItem(OFFLINE_ALERTS_KEY);
-      return raw ? JSON.parse(raw) : [];
+      const data = raw ? JSON.parse(raw) : null;
+      return Array.isArray(data) ? data : null;
     } catch {
-      return [];
+      return null;
     }
   }
 

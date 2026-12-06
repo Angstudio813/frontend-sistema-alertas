@@ -27,11 +27,12 @@
       <button
         type="button"
         class="sos-action-btn"
-        disabled aria-disabled="true"
+        [disabled]="!sosEnabled"
+            (click)="showHelpModal.set(true)"
         id="btn-voluntariado-pedir-ayuda"
       >
         <span class="material-symbols-outlined">sos</span>
-        <span>SOS temporalmente deshabilitado</span>
+        <span>{{ sosEnabled ? 'Solicitar ayuda' : 'SOS temporalmente deshabilitado' }}</span>
       </button>
     </section>
 
@@ -134,7 +135,7 @@
   <app-bottom-nav />
 
   <!-- Modal para damnificados -->
-  @if (showHelpModal()) {
+  @if (sosEnabled && showHelpModal()) {
     <app-solicitar-ayuda-modal
       (close)="showHelpModal.set(false)"
     />

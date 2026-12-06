@@ -228,3 +228,9 @@
     box-shadow: 0 0 0 8px rgb(220 38 38 / 0%);
   }
 }
+
+.fab:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}

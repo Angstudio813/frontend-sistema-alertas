@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { catchError, Observable, of, tap, throwError } from 'rxjs';
+import { catchError, finalize, map, Observable, of, shareReplay, tap, throwError } from 'rxjs';
 import { environment } from '@env/environment';
 import { API_ENDPOINTS } from '@core/api/api-endpoints';
 import { AuthResponse, LoginRequest, RegisterRequest } from '../models/auth.models';
@@ -11,6 +11,11 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
   private readonly baseUrl = environment.services.auth;
+  private refreshing?: {
+    sessionId: string | null;
+    refreshToken: string;
+    response$: Observable<string>;
+  };
   private readonly mockUsers = [
     {
       email: 'usuario@correo.com',
@@ -63,41 +68,48 @@ export class AuthService {
     );
   }
 
-  refresh(): Observable<Partial<AuthResponse>> {
-    const refreshToken = this.session.refreshToken;
+  refresh(): Observable<string> {
+    const { refreshToken, sessionId } = this.session;
     if (!refreshToken) {
-      return throwError(() => new Error('No hay refresh token'));
+      return throwError(() => new Error('Falta el token de renovación.'));
     }
-    return this.http
+    if (this.refreshing?.sessionId === sessionId && this.refreshing.refreshToken === refreshToken) {
+      return this.refreshing.response$;
+    }
+
+    const response$ = this.http
       .post<Partial<AuthResponse>>(this.url(API_ENDPOINTS.auth.refresh), { refreshToken })
       .pipe(
-        tap((response) => {
-          if (response.accessToken) {
-            this.session.updateTokens(
-              response.accessToken,
-              response.refreshToken,
-              response.expiresIn
-            );
+        map((response) => {
+          if (this.session.sessionId !== sessionId) {
+            throw new Error('La sesión cambió durante la renovación.');
           }
-        })
+          if (this.session.refreshToken !== refreshToken && this.session.accessToken) {
+            return this.session.accessToken;
+          }
+          if (!response?.accessToken) {
+            throw new Error('La respuesta de renovación no contiene un token de acceso.');
+          }
+          this.session.updateTokens(response.accessToken, response.refreshToken, response.expiresIn);
+          return response.accessToken;
+        }),
+        finalize(() => {
+          if (this.refreshing?.response$ === response$) this.refreshing = undefined;
+        }),
+        shareReplay({ bufferSize: 1, refCount: false })
       );
+    this.refreshing = { sessionId, refreshToken, response$ };
+    return response$;
   }
 
   logout(): Observable<void> {
     const refreshToken = this.session.refreshToken;
-    const clear = () => this.session.clear();
-
-    if (!refreshToken) {
-      clear();
-      return of(void 0);
-    }
+    this.session.clear();
+    if (!refreshToken) return of(void 0);
 
     return this.http
       .post<void>(this.url(API_ENDPOINTS.auth.logout), { refreshToken })
-      .pipe(
-        catchError(() => of(void 0)),
-        tap(clear)
-      );
+      .pipe(catchError(() => of(void 0)));
   }
 
   forgotPassword(email: string): Observable<void> {

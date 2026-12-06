@@ -54,11 +54,12 @@
           <button
             type="button"
             class="hero-btn hero-btn--sos"
-            disabled aria-disabled="true"
+            [disabled]="!sosEnabled"
+            (click)="showHelpModal.set(true)"
             id="btn-solicitar-ayuda"
           >
             <span class="material-symbols-outlined">sos</span>
-            <span>SOS temporalmente deshabilitado</span>
+            <span>{{ sosEnabled ? 'Solicitar ayuda' : 'SOS temporalmente deshabilitado' }}</span>
           </button>
 
           <a
@@ -144,7 +145,7 @@
           @if (isUsingOfflineCache() || !network.isOnline()) {
             <span class="offline-badge" title="Información guardada localmente en tu dispositivo">
               <span class="material-symbols-outlined">offline_pin</span>
-              <span>Modo Offline</span>
+              <span>{{ isUsingOfflineCache() ? 'Datos guardados' : 'Sin conexión' }}</span>
             </span>
           }
           <span class="stream-count">{{ filteredAlerts().length }} reporte(s)</span>
@@ -188,7 +189,7 @@
   <app-bottom-nav />
 
   <!-- Modal de Solicitud de Ayuda para Damnificados -->
-  @if (showHelpModal()) {
+  @if (sosEnabled && showHelpModal()) {
     <app-solicitar-ayuda-modal
       (close)="showHelpModal.set(false)"
       (submitted)="onHelpSubmitted()"

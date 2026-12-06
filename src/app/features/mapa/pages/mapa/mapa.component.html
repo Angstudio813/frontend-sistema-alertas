@@ -11,7 +11,7 @@
   @if (!network.isOnline()) {
     <div class="offline-bar">
       <span class="material-symbols-outlined filled">cloud_off</span>
-      <span class="offline-label">Modo Offline - Guardando Localmente</span>
+      <span class="offline-label">Modo fuera de línea</span>
     </div>
   }
 
@@ -43,10 +43,17 @@
 
     <app-map-legend class="legend-overlay" />
 
-    <button class="fab" type="button" aria-label="Reportar incidencia" (click)="reportIncident()">
+    <button class="fab" type="button" [disabled]="!sosEnabled"
+      [attr.aria-label]="sosEnabled ? 'Solicitar ayuda' : 'SOS temporalmente deshabilitado'"
+      [title]="sosEnabled ? 'Solicitar ayuda' : 'SOS temporalmente deshabilitado'"
+      (click)="showHelpModal.set(true)">
       <span class="material-symbols-outlined filled">add_alert</span>
     </button>
   </main>
+
+  @if (sosEnabled && showHelpModal()) {
+    <app-solicitar-ayuda-modal (close)="showHelpModal.set(false)" />
+  }
 
   <app-bottom-nav />
 </div>

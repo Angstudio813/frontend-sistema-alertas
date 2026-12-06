@@ -7,7 +7,6 @@ import {
   BlockedRoad,
   FloodZone,
   IncidentMarker,
-  IncidentRequest,
   MapData,
   Shelter
 } from '../models/mapa.model';
@@ -23,10 +22,6 @@ export class MapaService {
       blockedRoads: this.http.get<BlockedRoad[]>(this.url(API_ENDPOINTS.map.blockedRoads)),
       floodZones: this.http.get<FloodZone[]>(this.url(API_ENDPOINTS.map.floodZones))
     });
-  }
-
-  reportIncident(incident: IncidentRequest): Observable<void> {
-    return this.http.post<void>(this.url(API_ENDPOINTS.map.incidents), incident);
   }
 
   getAdminIncidents(status = 'ACTIVE'): Observable<IncidentMarker[]> {

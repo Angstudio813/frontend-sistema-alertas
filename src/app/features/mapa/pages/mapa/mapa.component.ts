@@ -1,3 +1,7 @@
+import { addMissingSpriteImages } from '@shared/map/missing-sprite-images';
+import { requestErrorMessage } from '@core/api/request-error';
+import { SolicitarAyudaModalComponent } from '@features/voluntariado/components/solicitar-ayuda/solicitar-ayuda-modal.component';
+import { PUBLIC_SOS_ENABLED } from '@core/services/sos-availability';
 import {
   Component,
   DestroyRef,
@@ -18,7 +22,6 @@ import {
   BlockedRoad,
   FloodZone,
   IncidentMarker,
-  IncidentRequest,
   Shelter
 } from '../../models/mapa.model';
 import { MapaService } from '../../services/mapa.service';
@@ -29,7 +32,7 @@ type StyleKind = 'base' | 'satellite';
 
 @Component({
   selector: 'app-mapa',
-  imports: [TopbarComponent, BottomNavComponent, MapControlsComponent, MapLegendComponent],
+  imports: [TopbarComponent, BottomNavComponent, MapControlsComponent, MapLegendComponent, SolicitarAyudaModalComponent],
   templateUrl: './mapa.component.html',
   styleUrl: './mapa.component.css'
 })
@@ -39,6 +42,8 @@ export class MapaComponent {
   protected readonly network = inject(NetworkStatusService);
   private readonly session = inject(SessionService);
 
+  protected readonly sosEnabled = inject(PUBLIC_SOS_ENABLED);
+  protected readonly showHelpModal = signal(false);
   protected readonly mapError = signal(false);
   protected readonly loading = signal(true);
   protected readonly reportMessage = signal<string | null>(null);
@@ -69,6 +74,10 @@ export class MapaComponent {
     });
     this.loadMapData();
     this.loadAdminIncidents();
+    this.network.reconnected$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.loadMapData();
+      this.loadAdminIncidents();
+    });
   }
 
   private loadMapData(): void {
@@ -92,9 +101,9 @@ export class MapaComponent {
             this.addMarkers();
           }
         },
-        error: () => {
+        error: (error: unknown) => {
           this.loading.set(false);
-          this.showReportMessage('No se pudieron cargar los datos del mapa.');
+          this.showReportMessage(requestErrorMessage(error, 'No se pudieron cargar los datos del mapa.'));
         }
       });
   }
@@ -118,7 +127,8 @@ export class MapaComponent {
             this.addIncidentMarkers();
           }
         },
-        error: () => undefined
+        error: (error: unknown) =>
+          this.showReportMessage(requestErrorMessage(error, 'No se pudieron cargar las incidencias.'))
       });
   }
 
@@ -179,6 +189,8 @@ export class MapaComponent {
         center: [-80.6328, -5.1945],
         zoom: 14
       });
+
+      addMissingSpriteImages(this.map);
 
       this.map.on('error', (event) => {
         console.error('Error del mapa:', event.error);
@@ -396,41 +408,6 @@ export class MapaComponent {
     this.usingFallbackStyle = false;
     this.map.setStyle(this.styleUrl(this.styleKind));
     this.map.once('style.load', () => this.addZones());
-  }
-
-  protected reportIncident(): void {
-    if (!navigator.geolocation) {
-      this.showReportMessage(
-        'Tu navegador no permite obtener la ubicación. La incidencia no se pudo enviar.'
-      );
-      return;
-    }
-
-    this.showReportMessage('Obteniendo tu ubicación...');
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const incident: IncidentRequest = {
-          type: 'OTHER',
-          description: 'Incidencia reportada desde el mapa',
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude
-        };
-        this.mapaService
-          .reportIncident(incident)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe({
-            next: () => this.showReportMessage('Incidencia reportada correctamente.'),
-            error: () =>
-              this.showReportMessage('No se pudo reportar la incidencia. Verifica tu conexión.')
-          });
-      },
-      () =>
-        this.showReportMessage(
-          'No se pudo obtener tu ubicación. Activa el GPS o los permisos del navegador.'
-        ),
-      { timeout: 5000 }
-    );
   }
 
   private showReportMessage(message: string): void {

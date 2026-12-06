@@ -14,58 +14,7 @@
   <div class="network-bar network-bar--reconnected" role="status">
     <div class="network-bar-content">
       <span class="material-symbols-outlined icon">wifi</span>
-      <div class="text-wrap">
-        <span class="title">Conexión restablecida</span>
-        <span class="desc">
-          Comprobando solicitudes pendientes.
-        </span>
-      </div>
-    </div>
-  </div>
-}
-
-@if (network.pendingCount() > 0) {
-  <div class="network-bar network-bar--offline" role="status">
-    <div class="network-bar-content">
-      <span class="material-symbols-outlined icon">schedule</span>
-      <div class="text-wrap">
-        <span class="title">
-          {{ network.pendingCount() }} solicitud(es) pendiente(s)
-        </span>
-        <span class="desc">
-          Guardadas localmente. Aún no confirmadas por el servidor.
-        </span>
-      </div>
-    </div>
-  </div>
-}
-
-@if (network.rejectedCount() > 0 || network.legacyCount() > 0) {
-  <div class="network-bar network-bar--offline" role="alert">
-    <div class="network-bar-content">
-      <span class="material-symbols-outlined icon">warning</span>
-      <div class="text-wrap">
-        <span class="title">Solicitudes no enviadas</span>
-        <span class="desc">
-          {{ network.rejectedCount() }} rechazada(s) y
-          {{ network.legacyCount() }} antigua(s) sin sincronización.
-          No se reenviarán automáticamente.
-        </span>
-      </div>
-    </div>
-  </div>
-}
-
-@if (network.lastConfirmedRequest(); as receipt) {
-  <div class="network-bar network-bar--reconnected" role="status">
-    <div class="network-bar-content">
-      <span class="material-symbols-outlined icon">check_circle</span>
-      <div class="text-wrap">
-        <span class="title">Última solicitud confirmada</span>
-        <span class="desc">
-          Registro: {{ receipt.id }}
-        </span>
-      </div>
+      <span class="title">Conexión restablecida</span>
     </div>
   </div>
 }
