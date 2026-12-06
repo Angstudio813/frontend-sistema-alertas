@@ -6,7 +6,7 @@
       </div>
       <div class="brand-text">
         <span class="brand-title">PonteAlerta Piura</span>
-        <span class="brand-subtitle">COER &bull; Sistema de Emergencias</span>
+        <span class="brand-subtitle">Proyecto académico &bull; UTP</span>
       </div>
     </div>
     <div topbar-right class="topbar-actions">
@@ -43,22 +43,22 @@
       <div class="hero-content">
         <div class="hero-badge">
           <span class="pulse-dot"></span>
-          <span>Atención a la Comunidad &bull; Piura</span>
+          <span>Proyecto universitario &bull; Piura</span>
         </div>
-        <h1 class="hero-title">Canal Abierto de Emergencias y Alertas</h1>
+        <h1 class="hero-title">Plataforma de información y prevención de riesgos</h1>
         <p class="hero-description">
-          Reportes meteorológicos e hidrológicos oficiales del COER, y atención directa a damnificados por lluvias o desbordes en los distritos de Piura.
+          Consulta información meteorológica e hidrológica y recursos comunitarios de Piura. PonteAlerta es un proyecto académico independiente, no afiliado al COER ni a entidades gubernamentales. No sustituye a los servicios oficiales de emergencia.
         </p>
 
         <div class="hero-actions">
           <button
             type="button"
             class="hero-btn hero-btn--sos"
-            (click)="showHelpModal.set(true)"
+            disabled aria-disabled="true"
             id="btn-solicitar-ayuda"
           >
             <span class="material-symbols-outlined">sos</span>
-            <span>Solicitar Ayuda (Damnificado)</span>
+            <span>SOS temporalmente deshabilitado</span>
           </button>
 
           <a
@@ -69,17 +69,7 @@
             <span class="material-symbols-outlined">volunteer_activism</span>
             <span>Quiero ser Voluntario</span>
           </a>
-          <a
-            href="https://t.me/AlertasCatastrofesBot"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="hero-btn hero-btn--telegram"
-            id="btn-asistente-telegram"
-            title="Abrir asistente de emergencias con Inteligencia Artificial en Telegram"
-          >
-            <span class="material-symbols-outlined">smart_toy</span>
-            <span>Bot de Telegram (IA)</span>
-          </a>
+
         </div>
       </div>
     </header>
