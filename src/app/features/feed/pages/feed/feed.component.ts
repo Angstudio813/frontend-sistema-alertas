@@ -1,3 +1,6 @@
+import { OPTIONAL_CONTINUITY } from '@core/continuity/continuity-token';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { skip } from 'rxjs';
 import { requestErrorMessage } from '@core/api/request-error';
 import { PUBLIC_SOS_ENABLED } from '@core/services/sos-availability';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
@@ -48,6 +51,11 @@ export class FeedComponent {
   });
 
   constructor() {
+    const continuity = inject(OPTIONAL_CONTINUITY, { optional: true });
+    if (continuity) {
+      toObservable(continuity.publicOrigin).pipe(skip(1), takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.loadAlerts());
+    }
     this.loadAlerts();
 
     // Auto-refrescar cuando se restablezca la conexión a internet

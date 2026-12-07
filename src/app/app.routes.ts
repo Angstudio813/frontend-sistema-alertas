@@ -1,9 +1,16 @@
-﻿import { Routes } from '@angular/router';
+﻿import { inject } from '@angular/core';
+import { CanActivateFn, Router } from '@angular/router';
+import { OPTIONAL_CONTINUITY } from '@core/continuity/continuity-token';
+import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/guards/auth.guard';
 import { adminGuard } from './core/auth/guards/admin.guard';
 import { volunteerGuard } from './core/auth/guards/volunteer.guard';
 
-export const routes: Routes = [
+const primaryOnly: CanActivateFn = () =>
+  !inject(OPTIONAL_CONTINUITY, { optional: true })?.restricted() || inject(Router).createUrlTree(['/feed']);
+const essential = new Set(['', 'feed', 'mapa', 'alertas/:id', 'acerca-de', '**']);
+
+const appRoutes: Routes = [
   { path: '', redirectTo: 'feed', pathMatch: 'full' },
   {
     path: 'login',
@@ -124,3 +131,6 @@ export const routes: Routes = [
   },
   { path: '**', redirectTo: 'feed' }
 ];
+
+export const routes: Routes = appRoutes.map(route => essential.has(route.path ?? '') ? route :
+  { ...route, canActivate: [primaryOnly, ...(route.canActivate ?? [])] });

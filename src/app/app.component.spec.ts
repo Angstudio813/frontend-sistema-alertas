@@ -1,4 +1,6 @@
 import { provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { EMPTY } from 'rxjs';
 import { NetworkStatusService } from '@core/services/network-status.service';
@@ -10,7 +12,7 @@ describe('AppComponent', () => {
     await TestBed.configureTestingModule({
       imports: [AppComponent],
       providers: [
-        provideRouter([]),
+        provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
         {
           provide: NetworkStatusService,
           useFactory: () => ({

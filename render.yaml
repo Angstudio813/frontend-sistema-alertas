@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: pontealerta-dr-web
+    runtime: static
+    branch: feature/disaster-recovery
+    autoDeployTrigger: 'off'
+    buildCommand: node scripts/continuity-config.mjs && npm ci && npm run build -- --configuration production
+    staticPublishPath: dist/frontend-sistema-alertas/browser
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: DR_PUBLIC_MIRROR
+        value: 'true'
+      - key: DR_PUBLIC_API_ORIGIN
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /continuity.json
+        name: Cache-Control
+        value: no-store
+      - path: /pontealerta-worker.js
+        name: Cache-Control
+        value: no-cache
+      - path: /ngsw-worker.js
+        name: Cache-Control
+        value: no-cache
+      - path: /ngsw.json
+        name: Cache-Control
+        value: no-cache
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache

@@ -1,0 +1,23 @@
+name: Contingency PWA verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/disaster-recovery]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+      - run: npm ci
+      - run: npm run build -- --configuration production
+      - run: npm test -- --watch=false --browsers=ChromeHeadless
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}

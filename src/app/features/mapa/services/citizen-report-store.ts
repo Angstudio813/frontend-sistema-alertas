@@ -3,6 +3,7 @@ import { CitizenReport } from '../models/citizen-incident.model';
 
 export interface PendingCitizenReport {
   owner: string;
+  receiver?: string | null;
   report: CitizenReport;
   attempts: number;
   nextAttempt: number;

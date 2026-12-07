@@ -2,3 +2,7 @@
   display: block;
   height: 100%;
 }
+
+.continuity { background: #fff4d7; color: #21313b; padding: .65rem 1rem; font-size: .88rem; }
+.continuity a { color: #153c79; }
+.continuity button { margin-inline-start: .65rem; }

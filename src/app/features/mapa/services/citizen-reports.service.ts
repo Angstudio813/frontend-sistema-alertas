@@ -1,3 +1,4 @@
+import { OPTIONAL_CONTINUITY } from '@core/continuity/continuity-token';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, NgZone, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -15,10 +16,11 @@ const REVIEW_AGE = 60 * 60_000;
 const EXPIRY = 7 * 24 * REVIEW_AGE;
 export const CITIZEN_LIMIT_MESSAGE = 'Has alcanzado el límite de reportes. Inténtalo nuevamente más tarde';
 
-interface Receipt { id: string; review: 'PENDING' | 'CONFIRMED' | 'FALSE' | 'RESOLVED'; }
+interface Receipt { id: string; review: 'CONTINGENCY' | 'PENDING' | 'CONFIRMED' | 'FALSE' | 'RESOLVED'; }
 
 @Injectable({ providedIn: 'root' })
 export class CitizenReportsService {
+  private readonly continuity = inject(OPTIONAL_CONTINUITY, { optional: true });
   private readonly http = inject(HttpClient);
   private readonly store = inject(CitizenReportStore);
   private readonly session = inject(SessionService);
@@ -65,7 +67,7 @@ export class CitizenReportsService {
   }
 
   refreshStatus(): Promise<boolean> {
-    if (!this.network.isOnline()) return Promise.resolve(false);
+    if (!this.network.isOnline() || this.continuity?.maySendPrimary() === false) return Promise.resolve(false);
     const session = this.session.sessionId;
     if (this.statusInFlight?.session === session) return this.statusInFlight.task;
     const version = ++this.statusRequest;
@@ -99,11 +101,11 @@ export class CitizenReportsService {
     const owner = this.session.user()?.id;
     if (!owner || !this.session.isAuthenticated()) throw new Error('Inicia sesión para reportar un peligro.');
     await this.store.change(report.requestId, previous => ({
-      record: previous ?? { report, owner, state: 'pending', attempts: 0, nextAttempt: 0 },
+      record: previous ?? { report, owner, receiver: this.continuity?.receiver() ?? null, state: 'pending', attempts: 0, nextAttempt: 0 },
       result: undefined
     }));
     await this.updateRecords();
-    if (!this.network.isOnline()) {
+    if (!this.network.isOnline() || (this.continuity?.maySendPrimary() === false && !this.continuity.receiver())) {
       this.message.set('Sin conexión. El reporte está guardado en este dispositivo, pendiente de envío');
       return;
     }
@@ -149,16 +151,16 @@ export class CitizenReportsService {
     try {
       await this.updateRecords();
       const candidates = this.records().filter(item =>
-        (item.state === 'pending' || item.state === 'sending') && item.nextAttempt <= Date.now() &&
+        this.destinationAvailable(item) && (item.state === 'pending' || item.state === 'sending') && item.nextAttempt <= Date.now() &&
         !this.expired(item) && !this.needsConfirmation(item));
       if (candidates.length === 0 || !this.session.isAuthenticated() ||
           !this.network.isOnline() || this.remainingSeconds() > 0) return;
-      if (!await this.refreshStatus()) return;
+      if (candidates.some(item => !item.receiver) && !await this.refreshStatus()) return;
       for (const item of candidates) {
         const owner = this.session.user()?.id;
         if (!owner || !this.session.isAuthenticated() || !this.network.isOnline() || this.remainingSeconds() > 0) break;
         const claimed = await this.store.change(item.report.requestId, (previous) => {
-          const eligible = previous && previous.owner === owner && previous.state !== 'rejected' &&
+          const eligible = previous && this.destinationAvailable(previous) && previous.owner === owner && previous.state !== 'rejected' &&
             previous.state !== 'paused' && previous.nextAttempt <= Date.now() &&
             !this.expired(previous) && !this.needsConfirmation(previous);
           const record = eligible ? { ...previous, state: 'sending' as const, nextAttempt: Date.now() + 60_000 } : previous;
@@ -181,10 +183,18 @@ export class CitizenReportsService {
       return false;
     }
 
+    const token = this.session.accessToken;
+    const request = item.receiver
+      ? (token ? this.continuity?.sendContingency<Receipt>(item.receiver, item.report, token) : null)
+      : this.destinationAvailable(item) ? this.http.post<Receipt>(this.base, item.report) : null;
+    if (!request) {
+      await this.replace(item, 'pending', 'El reporte sigue guardado para el servidor original.', Date.now() + 15_000);
+      return false;
+    }
     let receipt: Receipt;
     try {
-      receipt = await firstValueFrom(this.http.post<Receipt>(this.base, item.report).pipe(timeout(20_000)));
-      if (!receipt?.id || !['PENDING', 'CONFIRMED', 'FALSE', 'RESOLVED'].includes(receipt.review)) {
+      receipt = await firstValueFrom(request.pipe(timeout(20_000)));
+      if (!receipt?.id || !['PENDING', 'CONFIRMED', 'FALSE', 'RESOLVED', 'CONTINGENCY'].includes(receipt.review)) {
         throw new Error('Confirmación incompleta');
       }
     } catch (error) {
@@ -221,10 +231,17 @@ export class CitizenReportsService {
     }
 
     await this.store.change(id, () => ({ result: undefined }));
-    this.message.set(receipt.review === 'PENDING' ? 'Incidencia reportada correctamente. Pendiente de revisión'
+    this.message.set(receipt.review === 'CONTINGENCY' ? 'Recibido por el servidor de contingencia. Pendiente de conciliación y revisión.'
+      : receipt.review === 'PENDING' ? 'Incidencia reportada correctamente. Pendiente de revisión'
       : receipt.review === 'FALSE' ? 'El servidor ya registró este reporte como falso.'
       : 'El servidor ya había registrado este reporte.');
     return true;
+  }
+
+  private destinationAvailable(item: PendingCitizenReport): boolean {
+    return item.receiver
+      ? this.continuity?.receiver() === item.receiver
+      : this.continuity?.maySendPrimary() ?? true;
   }
 
   private async replace(item: PendingCitizenReport, state: PendingCitizenReport['state'], message: string, nextAttempt = 0) {

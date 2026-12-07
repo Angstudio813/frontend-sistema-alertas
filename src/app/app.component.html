@@ -1,2 +1,24 @@
 <app-network-banner />
+@if (continuity.mode() !== 'NORMAL') {
+  <aside class="continuity" role="status">
+    @switch (continuity.mode()) {
+      @case ('DEGRADED') { <strong>Contingencia</strong> }
+      @case ('OFFLINE') { <strong>Sin acceso a los servidores</strong> }
+      @case ('RECOVERING') { <strong>Recuperación en curso</strong> }
+    }
+    @if (continuity.probingBackup()) { <span> Comprobando el servidor alternativo.</span> }
+    @if (continuity.snapshotAt(); as snapshot) {
+      <span> Datos del {{ snapshot | date:'dd/MM/yyyy HH:mm' }} (hace {{ snapshotMinutes(snapshot) }} min).</span>
+    }
+    <span> {{ continuity.canReceive()
+      ? 'Solo reportes con sesión vigente. La recepción queda pendiente de revisión.'
+      : 'El envío remoto puede estar pausado. Los borradores permanecen en este dispositivo.' }}</span>
+    <span> Emergencias en Piura: <a href="tel:105">Policía 105</a>,
+      <a href="tel:116">Bomberos 116</a>, <a href="tel:106">SAMU 106</a>.</span>
+    @if (continuity.canReturn()) {
+      <button type="button" [disabled]="returning" (click)="returnToPrimary()">Volver al servicio principal</button>
+    }
+    @if (returnError()) { <span>El principal aún no está listo para el retorno.</span> }
+  </aside>
+}
 <router-outlet />

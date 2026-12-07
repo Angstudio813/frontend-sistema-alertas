@@ -1,3 +1,6 @@
+import { OPTIONAL_CONTINUITY } from '@core/continuity/continuity-token';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { skip } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { addMissingSpriteImages } from '@shared/map/missing-sprite-images';
 import { requestErrorMessage } from '@core/api/request-error';
@@ -75,6 +78,11 @@ export class MapaComponent {
   private destroyed = false;
 
   constructor() {
+    const continuity = inject(OPTIONAL_CONTINUITY, { optional: true });
+    if (continuity) {
+      toObservable(continuity.publicOrigin).pipe(skip(1), takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.reloadPublicMap());
+    }
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.map?.remove();
@@ -98,6 +106,11 @@ export class MapaComponent {
       this.loadAdminIncidents();
       this.loadCitizenMarkers();
     });
+  }
+
+  private reloadPublicMap() {
+    this.loadMapData();
+    this.loadCitizenMarkers();
   }
 
   private loadMapData(): void {
