@@ -14,10 +14,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: browser-actions/setup-chrome@v1
-        id: chrome
       - run: npm ci
       - run: npm run build -- --configuration production
       - run: npm test -- --watch=false --browsers=ChromeHeadless
         env:
-          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+          # Use the packaged path covered by the runner's AppArmor profile.
+          CHROME_BIN: /usr/bin/google-chrome
