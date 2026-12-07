@@ -21,7 +21,12 @@
         </div>
         <h2 class="help-headline">Gestión de solicitudes de ayuda</h2>
         <p class="help-desc">
-          Módulo de demostración académica. Las solicitudes públicas están temporalmente deshabilitadas. En una emergencia real, contacta a los servicios oficiales.
+          @if (sosEnabled) {
+            Solicita asistencia comunitaria sin iniciar sesión. El registro no garantiza el despacho de ayuda.
+          } @else {
+            Las solicitudes públicas están temporalmente deshabilitadas.
+          }
+          En una emergencia real, contacta a los servicios oficiales: Policía 105, Bomberos 116, SAMU 106.
         </p>
       </div>
       <button
