@@ -19,6 +19,12 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     return throwError(() => new Error(SOS_DISABLED_MESSAGE));
   }
 
+  // SOS is a public, explicit submission: never send a bearer or depend on session renewal.
+  if (isApi && (incidentSubmission || (request.method === 'GET' &&
+      url.pathname === API_ENDPOINTS.incidents.helpRequestStatus))) {
+    return next(request.clone({ headers: request.headers.delete('Authorization') }));
+  }
+
   const read = request.method === 'GET' || request.method === 'HEAD';
   const safeRead = read && url.pathname !== API_ENDPOINTS.coerScraper.sync;
   const publicRead = read && [
@@ -66,10 +72,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     return next(withToken(token));
   };
 
-  // Incident submissions are explicit single attempts. Avoid replaying other writes as well.
-  if (incidentSubmission) {
-    return next(withToken(accessToken));
-  }
+  // Avoid replaying writes; public SOS was handled above.
   if (session.refreshToken && session.shouldRefreshAccessToken()) {
     return refresh().pipe(switchMap(useNewToken));
   }
