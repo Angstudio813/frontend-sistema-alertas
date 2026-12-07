@@ -1,9 +1,9 @@
 import { InjectionToken } from '@angular/core';
 
-// Public SOS remains restricted. This flag controls both entry points and submissions.
+// Candidate for public assistance intake. The API retains its independent operational gate.
 export const PUBLIC_SOS_ENABLED = new InjectionToken<boolean>('Public SOS enabled', {
   providedIn: 'root',
-  factory: () => false
+  factory: () => true
 });
 
 export const SOS_DISABLED_MESSAGE = 'El envío de SOS está temporalmente deshabilitado.';
