@@ -119,12 +119,24 @@ describe('authInterceptor', () => {
     expect(failed).toHaveBeenCalledWith(jasmine.objectContaining({ message: SOS_DISABLED_MESSAGE }));
   });
 
+  it('submits public SOS without a session or authorization header', () => {
+    sosEnabled = true;
+    client.post(api + '/incidents', { requestId: 'test' }).subscribe();
+    const req = http.expectOne({ method: 'POST', url: api + '/incidents' });
+    expect(req.request.headers.has('Authorization')).toBeFalse();
+    req.flush({ id: 'receipt' });
+    http.expectNone(api + '/auth/refresh');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('never replays an incident rejected with 401', () => {
     sosEnabled = true;
     session.setSession('old', user, 'refresh', 1);
     client.post(api + '/incidents', { requestId: 'test' }).subscribe({ error: () => undefined });
-    http.expectOne({ method: 'POST', url: api + '/incidents' })
-      .flush({}, { status: 401, statusText: 'Unauthorized' });
+    const req = http.expectOne({ method: 'POST', url: api + '/incidents' });
+    expect(req.request.headers.has('Authorization')).toBeFalse();
+    req.flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(router.navigate).not.toHaveBeenCalled();
     http.expectNone(api + '/auth/refresh');
     http.expectNone(api + '/incidents');
     expect(session.accessToken).toBe('old');
